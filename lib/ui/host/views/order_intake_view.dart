@@ -323,14 +323,6 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
                             child: Text('Sort: Name'),
                           ),
                           DropdownMenuItem(
-                            value: 'price_asc',
-                            child: Text(r'Sort: Price ($–$$)'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'price_desc',
-                            child: Text(r'Sort: Price ($$$–$)'),
-                          ),
-                          DropdownMenuItem(
                             value: 'category',
                             child: Text('Sort: Category'),
                           ),
@@ -565,24 +557,6 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
                                     mainAxisAlignment:
                                         MainAxisAlignment.spaceBetween,
                                     children: [
-                                      // Flexible on both sides: at four columns
-                                      // on a narrow phone the tile is barely
-                                      // wider than the two labels, and a rigid
-                                      // Row overflowed by a couple of pixels.
-                                      Flexible(
-                                        child: Text(
-                                          '\$${item.price.toStringAsFixed(2)}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w900,
-                                            fontSize: 12,
-                                            color: isOut
-                                                ? theme.hintColor
-                                                : theme.colorScheme.primary,
-                                          ),
-                                        ),
-                                      ),
                                       if (item.trackStock)
                                         Flexible(
                                           child: Text(
@@ -631,7 +605,6 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
     _syncField(_orderNoteController, intakeState.orderNote);
 
     final isEditingOrder = intakeState.editingOrderUuid != null;
-    final cartTotal = _cartTotal(intakeState);
 
     final panelContent = Material(
       color: theme.cardColor,
@@ -887,7 +860,14 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
                         ),
                         subtitle: item.selectedModifiers.isNotEmpty
                             ? Text(
-                                item.selectedModifiers.join(' • '),
+                                item.selectedModifiers
+                                    .map(
+                                      (mod) => mod.replaceFirst(
+                                        RegExp(r'\s*\+\s*\$?\d+(?:\.\d+)?\s*$'),
+                                        '',
+                                      ),
+                                    )
+                                    .join(' • '),
                                 style: const TextStyle(
                                   fontSize: 11,
                                   color: Color(0xFF666666),
@@ -941,13 +921,6 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
                               },
                             ),
                             const SizedBox(width: 4),
-                            Text(
-                              '\$${(((item.menuItem.price + item.selectedModifiers.fold(0.0, (sum, m) => sum + parseModifierPrice(m))) * item.quantity)).toStringAsFixed(2)}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 12,
-                              ),
-                            ),
                           ],
                         ),
                         onTap: () => _showModifierDialog(
@@ -997,16 +970,6 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
                             letterSpacing: 0.5,
                           ),
                         ),
-                        // A recalled order is re-sent, not re-charged, so it
-                        // carries no total.
-                        if (!isEditingOrder && cartTotal > 0)
-                          Text(
-                            '\$${cartTotal.toStringAsFixed(2)}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 14,
-                            ),
-                          ),
                       ],
                     ),
                     onPressed: intakeState.items.isEmpty
@@ -1326,7 +1289,12 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
                             final isSelected = selected.contains(mod);
                             final isReq = requiredMods.contains(mod);
                             return FilterChip(
-                              label: Text(mod),
+                              label: Text(
+                                mod.replaceFirst(
+                                  RegExp(r'\s*\+\s*\$?\d+(?:\.\d+)?\s*$'),
+                                  '',
+                                ),
+                              ),
                               selected: isSelected,
                               onSelected: (val) => setDialogState(
                                 () => val
@@ -1419,216 +1387,6 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
                 );
               },
             ),
-      ),
-    );
-  }
-
-  /// Order total for the payment calculator.
-  ///
-  /// Mirrors what [_sendToKitchen] bills per line — menu price plus every
-  /// modifier delta, times the quantity — so the amount the cashier is handed
-  /// is the amount the kitchen sees on the ticket. The old calculator read
-  /// `price * quantity` and left modifiers out, which made every change
-  /// calculation wrong by however much the modifiers added up to.
-  double _cartTotal(IntakeState intakeState) {
-    var total = 0.0;
-    for (final item in intakeState.items) {
-      var unitPrice = item.menuItem.price;
-      for (final mod in item.selectedModifiers) {
-        unitPrice += parseModifierPrice(mod);
-      }
-      total += unitPrice * item.quantity;
-    }
-    return total;
-  }
-
-  /// Cash-tendered dialog for a new order: shows the total, takes the amount
-  /// handed over and reports the change due.
-  ///
-  /// Nothing is focused or pre-filled on open — the field stays cold until the
-  /// cashier taps it, so the on-screen keyboard never covers the change figure
-  /// and no amount is selected on their behalf. The chips and EXACT CHANGE
-  /// fill the field only when deliberately tapped.
-  void _showPaymentDialog(BuildContext context, WidgetRef ref, double total) {
-    final controller = TextEditingController();
-    double received = 0;
-    final theme = Theme.of(context);
-
-    showDialog(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) {
-          final change = (received - total).clamp(0.0, 999999.0);
-          final isShort = received > 0 && received < total;
-
-          return AlertDialog(
-            backgroundColor: theme.cardColor,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: theme.dividerColor),
-            ),
-            title: const Text(
-              'PAYMENT CALCULATOR',
-              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
-            ),
-            content: SizedBox(
-              width: 400,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: theme.dividerColor.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'TOTAL DUE',
-                          style: TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                        Text(
-                          '\$${total.toStringAsFixed(2)}',
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  TextField(
-                    controller: controller,
-                    autofocus: false,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w900,
-                    ),
-                    textAlign: TextAlign.center,
-                    decoration: InputDecoration(
-                      labelText: 'CASH RECEIVED',
-                      labelStyle: const TextStyle(fontSize: 12),
-                      prefixText: '\$ ',
-                      filled: true,
-                      fillColor: theme.scaffoldBackgroundColor,
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: theme.dividerColor),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(
-                          color: theme.colorScheme.primary,
-                          width: 2,
-                        ),
-                      ),
-                    ),
-                    onChanged: (val) {
-                      setState(() {
-                        received = double.tryParse(val) ?? 0;
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 20),
-                  if (received > 0)
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: isShort
-                            ? Colors.orange.withValues(alpha: 0.1)
-                            : const Color(0xFF22C55E).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: isShort
-                              ? Colors.orange
-                              : const Color(0xFF22C55E),
-                          width: 2,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            isShort ? 'REMAINING:' : 'CHANGE DUE:',
-                            style: const TextStyle(fontWeight: FontWeight.w900),
-                          ),
-                          Text(
-                            '\$${(isShort ? total - received : change).toStringAsFixed(2)}',
-                            style: TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.w900,
-                              color: isShort
-                                  ? Colors.orange
-                                  : const Color(0xFF22C55E),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: 20),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    alignment: WrapAlignment.center,
-                    children: [5, 10, 20, 50, 100].map((amt) {
-                      return ActionChip(
-                        label: Text('\$$amt'),
-                        labelStyle: const TextStyle(
-                          fontWeight: FontWeight.w900,
-                        ),
-                        onPressed: () {
-                          controller.text = amt.toString();
-                          setState(() => received = amt.toDouble());
-                        },
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 10),
-                  TextButton(
-                    onPressed: () {
-                      controller.text = total.toStringAsFixed(2);
-                      setState(() => received = total);
-                    },
-                    child: const Text(
-                      'EXACT CHANGE',
-                      style: TextStyle(fontWeight: FontWeight.w900),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text(
-                  'CANCEL',
-                  style: TextStyle(color: Colors.grey),
-                ),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF111111),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 12,
-                  ),
-                ),
-                onPressed: () {
-                  Navigator.pop(context);
-                  _sendToKitchen(context, ref);
-                },
-                child: const Text('COMPLETE ORDER'),
-              ),
-            ],
-          );
-        },
       ),
     );
   }

@@ -413,7 +413,7 @@ class _ClientHomeState extends ConsumerState<ClientHome>
     try {
       await ref.read(clientServiceProvider).connect(hostTrim, port);
     } catch (e) {
-      debugPrint('KDS could not reach ${hostTrim}:$port — $e');
+      debugPrint('KDS could not reach $hostTrim:$port — $e');
       if (mounted) setState(() => _isConnected = false);
       // Fall back to discovery only when there is nothing to retry against.
       // A known host is already being retried by the service with backoff, and
@@ -1517,7 +1517,6 @@ class _TicketCardState extends ConsumerState<_TicketCard> {
     final order = widget.order;
     final stationFilter = widget.stationFilter;
     final settings = widget.settings;
-    final isRushMode = widget.isRushMode;
     final isTablet =
         Responsive.isTablet(context) || Responsive.isDesktop(context);
 
@@ -1556,9 +1555,7 @@ class _TicketCardState extends ConsumerState<_TicketCard> {
         borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: Container(
-          width: isTablet
-              ? null
-              : (isRushMode ? 240 : 290), // Flexible width on tablet
+          width: isTablet ? null : 290, // Flexible width on tablet
           margin: isTablet
               ? EdgeInsets.zero
               : const EdgeInsets.symmetric(horizontal: 8),
@@ -1588,7 +1585,7 @@ class _TicketCardState extends ConsumerState<_TicketCard> {
               // Urgency Bar
               Container(height: 6, color: agingColor),
               Container(
-                padding: EdgeInsets.all(isRushMode ? 8 : 12),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: agingColor.withValues(alpha: 0.05),
                   border: Border(
@@ -1613,13 +1610,13 @@ class _TicketCardState extends ConsumerState<_TicketCard> {
                           // `replaceFirst('SQ: ', '')` below was dead weight.
                           Expanded(
                             child: Text(
-                              '#${order.uuid.substring(0, 4).toUpperCase()}${isRushMode ? "" : " • ${order.customerName.toUpperCase()}"}',
+                              '#${order.uuid.substring(0, 4).toUpperCase()} • ${order.customerName.toUpperCase()}',
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: isDark
                                     ? Colors.white
                                     : const Color(0xFF0F172A),
-                                fontSize: isRushMode ? 16 : 20,
+                                fontSize: 20,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),

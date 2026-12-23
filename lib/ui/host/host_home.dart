@@ -81,8 +81,10 @@ class _HostHomeState extends ConsumerState<HostHome> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('SWITCH DEVICE ROLE?',
-            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+        title: const Text(
+          'SWITCH DEVICE ROLE?',
+          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+        ),
         content: const Text(
           'Return to the role selection screen? Host services will stop.',
           style: TextStyle(fontSize: 14),
@@ -200,13 +202,13 @@ class _HostHomeState extends ConsumerState<HostHome> {
 
     // New-client notifications come straight from the active store, so a
     // browser session reports exactly the same devices as the host device.
-    ref.listen<AsyncValue<List<ConnectedClient>>>(
-      hostClientsProvider,
-      (previous, next) {
-        if (previous == null || !next.hasValue) return;
-        _onClientsChanged(next.value ?? []);
-      },
-    );
+    ref.listen<AsyncValue<List<ConnectedClient>>>(hostClientsProvider, (
+      previous,
+      next,
+    ) {
+      if (previous == null || !next.hasValue) return;
+      _onClientsChanged(next.value ?? []);
+    });
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -253,34 +255,11 @@ class _HostHomeState extends ConsumerState<HostHome> {
             ),
             onPressed: () {
               final currentMode = ref.read(settingsProvider).themeMode;
-              final newMode = currentMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+              final newMode = currentMode == ThemeMode.dark
+                  ? ThemeMode.light
+                  : ThemeMode.dark;
               ref.read(settingsProvider.notifier).setThemeMode(newMode);
             },
-          ),
-          Row(
-            children: [
-              Text(
-                'RUSH',
-                style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 10,
-                  color: ref.watch(rushModeProvider)
-                      ? const Color(0xFFDC2626)
-                      : Colors.grey,
-                ),
-              ),
-              Transform.scale(
-                scale: 0.7,
-                child: Switch(
-                  value: ref.watch(rushModeProvider),
-                  activeThumbColor: const Color(0xFFDC2626),
-                  onChanged: (val) {
-                    ref.read(rushModeProvider.notifier).state = val;
-                    ref.read(hostStoreProvider).setRushMode(val);
-                  },
-                ),
-              ),
-            ],
           ),
           Container(
             margin: const EdgeInsets.symmetric(vertical: 14),

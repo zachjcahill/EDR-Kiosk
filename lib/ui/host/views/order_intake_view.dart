@@ -528,7 +528,9 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
                                         ),
                                         decoration: BoxDecoration(
                                           color: const Color(0xFF7C3AED),
-                                          borderRadius: BorderRadius.circular(4),
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
                                         ),
                                         child: const Text(
                                           'COMBO',
@@ -541,7 +543,8 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
                                         ),
                                       ),
                                     )
-                                  else if (item.oneTouch || item.tags.isNotEmpty)
+                                  else if (item.oneTouch ||
+                                      item.tags.isNotEmpty)
                                     Padding(
                                       padding: const EdgeInsets.only(bottom: 6),
                                       child: Text(
@@ -675,6 +678,11 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
                         Expanded(
                           child: TextField(
                             controller: _customerNameController,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(3),
+                            ],
                             onChanged: (val) => ref
                                 .read(intakeProvider.notifier)
                                 .setCustomerName(val),
@@ -684,7 +692,7 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
                               letterSpacing: 0.5,
                             ),
                             decoration: InputDecoration(
-                              hintText: 'GUEST / ORDER NAME',
+                              hintText: 'EMPLOYEE ID (LAST 3 DIGITS)',
                               hintStyle: TextStyle(
                                 color: theme.hintColor,
                                 fontWeight: FontWeight.normal,
@@ -1003,16 +1011,7 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
                     ),
                     onPressed: intakeState.items.isEmpty
                         ? null
-                        : () {
-                            // Change calculation belongs to taking money on a
-                            // new order. Editing a recalled order re-sends the
-                            // ticket, so it goes straight through.
-                            if (!isEditingOrder && cartTotal > 0) {
-                              _showPaymentDialog(context, ref, cartTotal);
-                            } else {
-                              _sendToKitchen(context, ref);
-                            }
-                          },
+                        : () => _sendToKitchen(context, ref),
                   ),
                 ),
               ],
@@ -1122,10 +1121,9 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
       // Fetch combo components and add as a combo item
       store.getComboComponents(item.id).then((components) {
         if (!context.mounted) return;
-        ref.read(intakeProvider.notifier).addItem(
-          item,
-          comboComponents: components,
-        );
+        ref
+            .read(intakeProvider.notifier)
+            .addItem(item, comboComponents: components);
         HapticFeedback.lightImpact();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -1636,15 +1634,35 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
   }
 
   Future<void> _sendToKitchen(BuildContext context, WidgetRef ref) async {
-    HapticFeedback.heavyImpact();
     final state = ref.read(intakeProvider);
+
+    // Employee identifiers are always exactly three digits.
+    // Keep them as strings so leading zeros are preserved.
+    if (!RegExp(r'^[0-9]{3}$').hasMatch(state.customerName)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter the last 3 digits of your employee ID.'),
+        ),
+      );
+      return;
+    }
+
+    // Order notes require their own ticket field. Do not silently
+    // discard them or append them to the employee identifier.
+    if (state.orderNote.trim().isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Order notes are not yet supported in EDR Kiosk Dev.'),
+        ),
+      );
+      return;
+    }
+
+    HapticFeedback.heavyImpact();
 
     final isEditing = state.editingOrderUuid != null;
     final orderUuid = state.editingOrderUuid ?? const Uuid().v4();
-    final baseName = state.customerName.isEmpty ? 'Guest' : state.customerName;
-    final orderName = state.orderNote.isNotEmpty
-        ? '$baseName (${state.orderNote})'
-        : baseName;
+    final orderName = state.customerName;
 
     // Stock decrements, order edits and the kitchen broadcast all live behind
     // the store, so this is identical on a native host and in a browser.

@@ -32,6 +32,8 @@ void main() {
     int id,
     String name, {
     String modifierGroupsJson = '[]',
+    List<String> modifiers = const [],
+    List<String> requiredModifiers = const [],
     bool oneTouch = false,
   }) => MenuItemData(
     id: id,
@@ -39,8 +41,8 @@ void main() {
     name: name,
     category: 'Mains',
     defaultStation: 'GRILL',
-    modifiers: const [],
-    requiredModifiers: const [],
+    modifiers: modifiers,
+    requiredModifiers: requiredModifiers,
     modifierGroupsJson: modifierGroupsJson,
     tags: const [],
     price: 9.5,
@@ -83,6 +85,63 @@ void main() {
     await tester.pumpWidget(wrap(items, store: store));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('customer sees structured groups but not legacy modifiers', (
+    tester,
+  ) async {
+    usePhone(tester);
+
+    final groups = jsonEncode([
+      {
+        'name': 'Protein',
+        'options': ['Chicken', 'Tofu'],
+        'minSelections': 1,
+        'maxSelections': 1,
+        'defaults': <String>[],
+      },
+    ]);
+
+    await pumpPhone(tester, [
+      item(
+        1,
+        'Build Your Meal',
+        modifierGroupsJson: groups,
+        modifiers: ['No Bun', 'No Cheese'],
+        requiredModifiers: ['See Cashier'],
+      ),
+    ]);
+
+    await tester.tap(find.text('BUILD YOUR MEAL'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Chicken'), findsOneWidget);
+    expect(find.text('Tofu'), findsOneWidget);
+
+    expect(find.text('No Bun'), findsNothing);
+    expect(find.text('No Cheese'), findsNothing);
+    expect(find.text('See Cashier'), findsNothing);
+
+    final add = find.widgetWithText(ElevatedButton, 'ADD ITEM');
+
+    expect(tester.widget<ElevatedButton>(add).onPressed, isNull);
+
+    await tester.tap(find.text('Tofu'));
+    await tester.pumpAndSettle();
+
+    // Legacy requirements must not block valid structured selections.
+    expect(tester.widget<ElevatedButton>(add).onPressed, isNotNull);
+
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(OrderIntakeView)),
+    );
+
+    expect(container.read(intakeProvider).items.single.selectedModifiers, [
+      'Protein: Tofu',
+    ]);
+  });
 
   testWidgets('required protein must be selected before adding a burrito', (
     tester,

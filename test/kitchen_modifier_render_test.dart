@@ -53,8 +53,22 @@ void main() {
 
     await tester.pump();
 
+    expect(find.text('007'), findsOneWidget);
+    expect(find.textContaining('#TEST'), findsNothing);
     expect(find.text('BURRITO'), findsOneWidget);
-    expect(find.text('PROTEIN: TOFU, SIDE: RICE'), findsOneWidget);
+    expect(find.text('PROTEIN: TOFU'), findsOneWidget);
+    expect(find.text('SIDE: RICE'), findsOneWidget);
     expect(find.text('PROTEIN: CHICKEN'), findsNothing);
+
+    // The ticket must display a live MM:SS timer.
+    expect(find.text('00:00'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('00:01'), findsOneWidget);
+
+    // Dispose the ticket to verify its periodic clock is canceled.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 }

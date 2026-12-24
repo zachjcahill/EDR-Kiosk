@@ -1081,14 +1081,9 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
     final store = ref.read(hostStoreProvider);
     final groups = decodeModifierGroups(item.modifierGroupsJson);
 
-    final hasModifiers =
-        item.modifiers.isNotEmpty ||
-        item.requiredModifiers.isNotEmpty ||
-        groups.isNotEmpty;
+    final hasModifiers = groups.isNotEmpty;
 
-    final hasRequiredChoices =
-        item.requiredModifiers.isNotEmpty ||
-        groups.any((group) => group.isRequired);
+    final hasRequiredChoices = groups.any((g) => g.isRequired);
 
     if (item.isCombo) {
       // Fetch combo components and add as a combo item
@@ -1154,14 +1149,11 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
         builder: (context, setDialogState) =>
             StreamBuilder<List<GlobalModifierData>>(
               stream: store.watchGlobalModifiers(),
-              builder: (context, snapshot) {
-                final globals = snapshot.data ?? [];
-                final requiredMods = item.requiredModifiers;
-                final allModifiers = {
-                  ...requiredMods,
-                  ...item.modifiers,
-                  ...globals.map((g) => g.name),
-                }.toList();
+              builder: (context, _) {
+                // EDR customer ordering uses structured groups only.
+                // Retain legacy data in storage for compatibility.
+                final requiredMods = <String>[];
+                final allModifiers = <String>[];
                 final legacyRequirementMet =
                     requiredMods.isEmpty ||
                     selected.any((s) => requiredMods.contains(s));
@@ -1270,89 +1262,93 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
                             ),
                           ),
                           const SizedBox(height: 24),
-                          Row(
-                            children: [
-                              const Text(
-                                'MODIFIERS',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w900,
-                                  color: Color(0xFF666666),
-                                  letterSpacing: 1,
+                          if (allModifiers.isNotEmpty) ...[
+                            Row(
+                              children: [
+                                const Text(
+                                  'MODIFIERS',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w900,
+                                    color: Color(0xFF666666),
+                                    letterSpacing: 1,
+                                  ),
                                 ),
-                              ),
-                              const Spacer(),
-                              if (requiredMods.isNotEmpty)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.red.withValues(alpha: 0.1),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: const Text(
-                                    'SELECTION REQUIRED',
-                                    style: TextStyle(
-                                      color: Colors.red,
-                                      fontSize: 8,
-                                      fontWeight: FontWeight.w900,
+                                const Spacer(),
+                                if (requiredMods.isNotEmpty)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.red.withValues(alpha: 0.1),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: const Text(
+                                      'SELECTION REQUIRED',
+                                      style: TextStyle(
+                                        color: Colors.red,
+                                        fontSize: 8,
+                                        fontWeight: FontWeight.w900,
+                                      ),
                                     ),
                                   ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: allModifiers.map((mod) {
-                              final isSelected = selected.contains(mod);
-                              final isReq = requiredMods.contains(mod);
-                              return FilterChip(
-                                label: Text(
-                                  mod.replaceFirst(
-                                    RegExp(r'\s*\+\s*\$?\d+(?:\.\d+)?\s*$'),
-                                    '',
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: allModifiers.map((mod) {
+                                final isSelected = selected.contains(mod);
+                                final isReq = requiredMods.contains(mod);
+                                return FilterChip(
+                                  label: Text(
+                                    mod.replaceFirst(
+                                      RegExp(r'\s*\+\s*\$?\d+(?:\.\d+)?\s*$'),
+                                      '',
+                                    ),
                                   ),
-                                ),
-                                selected: isSelected,
-                                onSelected: (val) => setDialogState(
-                                  () => val
-                                      ? selected.add(mod)
-                                      : selected.remove(mod),
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(6),
-                                  side: BorderSide(
-                                    color: isReq && !isSelected
-                                        ? Colors.red
-                                        : (isSelected
-                                              ? Colors.transparent
-                                              : Theme.of(context).dividerColor),
-                                    width: isReq && !isSelected ? 1.5 : 1,
+                                  selected: isSelected,
+                                  onSelected: (val) => setDialogState(
+                                    () => val
+                                        ? selected.add(mod)
+                                        : selected.remove(mod),
                                   ),
-                                ),
-                                backgroundColor: Colors.transparent,
-                                selectedColor: const Color(0xFF111111),
-                                labelStyle: TextStyle(
-                                  color: isSelected
-                                      ? Colors.white
-                                      : (isReq
-                                            ? Colors.red.shade700
-                                            : Theme.of(
-                                                context,
-                                              ).textTheme.bodyMedium?.color),
-                                  fontWeight: (isSelected || isReq)
-                                      ? FontWeight.w900
-                                      : FontWeight.w700,
-                                  fontSize: 12,
-                                ),
-                                showCheckmark: false,
-                              );
-                            }).toList(),
-                          ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(6),
+                                    side: BorderSide(
+                                      color: isReq && !isSelected
+                                          ? Colors.red
+                                          : (isSelected
+                                                ? Colors.transparent
+                                                : Theme.of(
+                                                    context,
+                                                  ).dividerColor),
+                                      width: isReq && !isSelected ? 1.5 : 1,
+                                    ),
+                                  ),
+                                  backgroundColor: Colors.transparent,
+                                  selectedColor: const Color(0xFF111111),
+                                  labelStyle: TextStyle(
+                                    color: isSelected
+                                        ? Colors.white
+                                        : (isReq
+                                              ? Colors.red.shade700
+                                              : Theme.of(
+                                                  context,
+                                                ).textTheme.bodyMedium?.color),
+                                    fontWeight: (isSelected || isReq)
+                                        ? FontWeight.w900
+                                        : FontWeight.w700,
+                                    fontSize: 12,
+                                  ),
+                                  showCheckmark: false,
+                                );
+                              }).toList(),
+                            ),
+                          ],
                           if (groups.isNotEmpty)
                             ModifierGroupChoices(
                               groups: groups,

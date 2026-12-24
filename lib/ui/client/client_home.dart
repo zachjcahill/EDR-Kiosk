@@ -973,7 +973,7 @@ class _ClientHomeState extends ConsumerState<ClientHome>
                         final order = recent[index];
                         return ListTile(
                           title: Text(
-                            '#${order.uuid.substring(0, 4).toUpperCase()} - ${order.customerName.toUpperCase()}',
+                            order.customerName.toUpperCase(),
                             style: TextStyle(
                               color: isLight ? Colors.black : Colors.white,
                               fontWeight: FontWeight.bold,
@@ -1505,9 +1505,43 @@ class _TicketCardState extends ConsumerState<TicketCard> {
   /// a horizontal strip of these cards, so borrowing a primary controller risks
   /// two scrollables sharing one position.
   final ScrollController _itemScrollController = ScrollController();
+  Timer? _elapsedTimer;
+  late int _elapsedSeconds;
+
+  int _secondsSince(DateTime timestamp) {
+    final seconds = DateTime.now().difference(timestamp).inSeconds;
+    return seconds < 0 ? 0 : seconds;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _elapsedSeconds = _secondsSince(widget.order.timestamp);
+    _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {
+        // Advance during normal operation, but catch up against the
+        // original timestamp after a device pauses or resumes.
+        final actual = _secondsSince(widget.order.timestamp);
+        _elapsedSeconds = actual > _elapsedSeconds
+            ? actual
+            : _elapsedSeconds + 1;
+      });
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant TicketCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.order.uuid != widget.order.uuid ||
+        oldWidget.order.timestamp != widget.order.timestamp) {
+      _elapsedSeconds = _secondsSince(widget.order.timestamp);
+    }
+  }
 
   @override
   void dispose() {
+    _elapsedTimer?.cancel();
     _itemScrollController.dispose();
     super.dispose();
   }
@@ -1520,7 +1554,10 @@ class _TicketCardState extends ConsumerState<TicketCard> {
     final isTablet =
         Responsive.isTablet(context) || Responsive.isDesktop(context);
 
-    final elapsedMinutes = DateTime.now().difference(order.timestamp).inMinutes;
+    final elapsedMinutes = _elapsedSeconds ~/ 60;
+    final elapsedLabel =
+        '${(elapsedMinutes).toString().padLeft(2, '0')}:'
+        '${(_elapsedSeconds % 60).toString().padLeft(2, '0')}';
     final isDark = isDarkBoard(context, settings);
     final isLate = elapsedMinutes >= 15;
     final pulse = ref.watch(globalPulseProvider).value ?? 1.0;
@@ -1610,7 +1647,7 @@ class _TicketCardState extends ConsumerState<TicketCard> {
                           // `replaceFirst('SQ: ', '')` below was dead weight.
                           Expanded(
                             child: Text(
-                              '#${order.uuid.substring(0, 4).toUpperCase()} • ${order.customerName.toUpperCase()}',
+                              order.customerName.toUpperCase(),
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: isDark
@@ -1625,7 +1662,7 @@ class _TicketCardState extends ConsumerState<TicketCard> {
                       ),
                     ),
                     Text(
-                      '${elapsedMinutes.clamp(0, 999)}m',
+                      elapsedLabel,
                       style: TextStyle(
                         color: agingColor,
                         fontSize: 16,
@@ -1731,13 +1768,32 @@ class _TicketCardState extends ConsumerState<TicketCard> {
                                       color: const Color(0xFFFACC15),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
-                                    child: Text(
-                                      item.modifiers.join(', ').toUpperCase(),
-                                      style: const TextStyle(
-                                        color: Colors.black,
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 14,
-                                      ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        for (
+                                          var i = 0;
+                                          i < item.modifiers.length;
+                                          i++
+                                        ) ...[
+                                          if (i > 0)
+                                            const Divider(
+                                              height: 10,
+                                              thickness: 0.5,
+                                              color: Color(0x66000000),
+                                            ),
+                                          Text(
+                                            item.modifiers[i].toUpperCase(),
+                                            style: const TextStyle(
+                                              color: Colors.black,
+                                              fontWeight: FontWeight.w900,
+                                              fontSize: 14,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                   ),
                               ],

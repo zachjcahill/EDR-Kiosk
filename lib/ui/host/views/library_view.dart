@@ -4,10 +4,13 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:path_provider/path_provider.dart' if (dart.library.js_interop) '../../../web_path_provider_stub.dart';
+import 'package:path_provider/path_provider.dart'
+    if (dart.library.js_interop) '../../../web_path_provider_stub.dart';
 import 'package:uuid/uuid.dart';
 import 'dart:io' if (dart.library.js_interop) '../../../web_io_stub.dart';
 import '../../../models/database.dart';
+import '../../../models/modifier_group.dart';
+import '../widgets/modifier_groups_editor.dart';
 import '../../../providers/app_state_providers.dart';
 import '../../../data/host_store.dart';
 import '../../../providers/host_store_provider.dart';
@@ -32,6 +35,7 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
   final _categoryController = TextEditingController(text: 'All Items');
   bool _trackStock = false;
   bool _oneTouch = false;
+  List<ModifierGroup> _newModifierGroups = [];
   String? _selectedStation;
   String _sortBy = 'name';
 
@@ -71,7 +75,8 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
         // `_selectedStation` field during build, which is a build side effect:
         // a discarded build left the field mutated anyway, and the routing
         // dropdown could show a station that was not in the list.
-        final effectiveStation = _selectedStation != null &&
+        final effectiveStation =
+            _selectedStation != null &&
                 stations.any((s) => s.name == _selectedStation)
             ? _selectedStation
             : (stations.isNotEmpty ? stations.first.name : null);
@@ -153,7 +158,9 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
         final sortedItems = [...items];
         switch (_sortBy) {
           case 'name':
-            sortedItems.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+            sortedItems.sort(
+              (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+            );
             break;
           case 'price_asc':
             sortedItems.sort((a, b) => a.price.compareTo(b.price));
@@ -162,10 +169,17 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
             sortedItems.sort((a, b) => b.price.compareTo(a.price));
             break;
           case 'category':
-            sortedItems.sort((a, b) => a.category.toLowerCase().compareTo(b.category.toLowerCase()));
+            sortedItems.sort(
+              (a, b) =>
+                  a.category.toLowerCase().compareTo(b.category.toLowerCase()),
+            );
             break;
           case 'station':
-            sortedItems.sort((a, b) => a.defaultStation.toLowerCase().compareTo(b.defaultStation.toLowerCase()));
+            sortedItems.sort(
+              (a, b) => a.defaultStation.toLowerCase().compareTo(
+                b.defaultStation.toLowerCase(),
+              ),
+            );
             break;
         }
 
@@ -220,6 +234,12 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
                         _requiredModifiersController,
                         'Required Modifiers',
                         hint: 'Rare, Medium, Well',
+                      ),
+                      const SizedBox(height: 12),
+                      ModifierGroupsEditor(
+                        groups: _newModifierGroups,
+                        onChanged: (groups) =>
+                            setState(() => _newModifierGroups = groups),
                       ),
                       const SizedBox(height: 12),
                       _buildTextField(
@@ -341,9 +361,15 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
                                 defaultStation: effectiveStation,
                                 modifiers: mods,
                                 requiredModifiers: reqs,
+                                modifierGroupsJson: jsonEncode(
+                                  _newModifierGroups
+                                      .map((group) => group.toJson())
+                                      .toList(),
+                                ),
                                 tags: tags,
                                 price:
-                                    double.tryParse(_priceController.text) ?? 0.0,
+                                    double.tryParse(_priceController.text) ??
+                                    0.0,
                                 stockQuantity:
                                     int.tryParse(_stockController.text) ?? 0,
                                 trackStock: _trackStock,
@@ -360,6 +386,7 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
                             setState(() {
                               _trackStock = false;
                               _oneTouch = false;
+                              _newModifierGroups = [];
                             });
                           }
                         },
@@ -378,7 +405,10 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
             ),
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
                 child: Row(
                   children: [
                     Text(
@@ -401,11 +431,26 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
                         color: theme.colorScheme.onSurface,
                       ),
                       items: const [
-                        DropdownMenuItem(value: 'name', child: Text('Sort: Name (A-Z)')),
-                        DropdownMenuItem(value: 'price_asc', child: Text('Sort: Price (Low-High)')),
-                        DropdownMenuItem(value: 'price_desc', child: Text('Sort: Price (High-Low)')),
-                        DropdownMenuItem(value: 'category', child: Text('Sort: Category')),
-                        DropdownMenuItem(value: 'station', child: Text('Sort: Station')),
+                        DropdownMenuItem(
+                          value: 'name',
+                          child: Text('Sort: Name (A-Z)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'price_asc',
+                          child: Text('Sort: Price (Low-High)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'price_desc',
+                          child: Text('Sort: Price (High-Low)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'category',
+                          child: Text('Sort: Category'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'station',
+                          child: Text('Sort: Station'),
+                        ),
                       ],
                       onChanged: (val) {
                         if (val != null) setState(() => _sortBy = val);
@@ -534,11 +579,12 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
                             ),
                             MenuItemButton(
                               onPressed: () => _confirmDelete(
-                                  title: 'DELETE ITEM?',
-                                  message: '"${item.name}" will be removed '
-                                      'from the menu. This cannot be undone.',
-                                  onConfirm: () => store.deleteMenuItem(item.id),
-                                ),
+                                title: 'DELETE ITEM?',
+                                message:
+                                    '"${item.name}" will be removed '
+                                    'from the menu. This cannot be undone.',
+                                onConfirm: () => store.deleteMenuItem(item.id),
+                              ),
                               leadingIcon: const Icon(
                                 Icons.delete_outline,
                                 color: Colors.red,
@@ -737,11 +783,12 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
                               color: Colors.redAccent,
                             ),
                             onPressed: () => _confirmDelete(
-                                  title: 'DELETE STATION?',
-                                  message: '"${station.name}" will be removed, '
-                                      'along with its items. This cannot be undone.',
-                                  onConfirm: () => store.deleteStation(station.id),
-                                ),
+                              title: 'DELETE STATION?',
+                              message:
+                                  '"${station.name}" will be removed, '
+                                  'along with its items. This cannot be undone.',
+                              onConfirm: () => store.deleteStation(station.id),
+                            ),
                           ),
                         ],
                       ),
@@ -833,7 +880,8 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
                             icon: const Icon(Icons.delete_outline, size: 20),
                             onPressed: () => _confirmDelete(
                               title: 'DELETE MODIFIER?',
-                              message: '"${mod.name}" will be removed from '
+                              message:
+                                  '"${mod.name}" will be removed from '
                                   'every item. This cannot be undone.',
                               onConfirm: () =>
                                   store.deleteGlobalModifier(mod.id),
@@ -905,7 +953,10 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
             ),
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
                 child: Text(
                   'COMBOS (${combos.length})',
                   style: TextStyle(
@@ -964,7 +1015,8 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
                             child: FutureBuilder<List<MenuItemData>>(
                               future: store.getComboComponents(combo.id),
                               builder: (context, snap) {
-                                if (!snap.hasData) return const SizedBox.shrink();
+                                if (!snap.hasData)
+                                  return const SizedBox.shrink();
                                 final comps = snap.data!;
                                 return Text(
                                   'Includes: ${comps.map((c) => c.name).join(' + ')}',
@@ -985,7 +1037,8 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
                             ),
                             onPressed: () => _confirmDelete(
                               title: 'DELETE COMBO?',
-                              message: '"${combo.name}" will be removed. '
+                              message:
+                                  '"${combo.name}" will be removed. '
                                   'This cannot be undone.',
                               onConfirm: () => store.deleteCombo(combo.id),
                             ),
@@ -1114,7 +1167,8 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
 
       final jsonString = jsonEncode(data);
       final bytes = utf8.encode(jsonString);
-      final fileName = 'dartkds_backup_${DateTime.now().toIso8601String().substring(0, 10)}.json';
+      final fileName =
+          'dartkds_backup_${DateTime.now().toIso8601String().substring(0, 10)}.json';
 
       String? path;
       try {
@@ -1435,6 +1489,26 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
     MenuItemData item,
     List<StationData> stations,
   ) {
+    List<ModifierGroup> modifierGroups;
+    try {
+      final decoded = jsonDecode(item.modifierGroupsJson) as List;
+      modifierGroups = decoded
+          .map(
+            (raw) =>
+                ModifierGroup.fromJson(Map<String, dynamic>.from(raw as Map)),
+          )
+          .toList();
+    } catch (_) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Cannot edit this item: its modifier-group data is invalid.',
+          ),
+        ),
+      );
+      return;
+    }
+
     final nameCtrl = TextEditingController(text: item.name);
     final modCtrl = TextEditingController(text: item.modifiers.join(', '));
     final reqModCtrl = TextEditingController(
@@ -1479,6 +1553,12 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
                 _buildTextField(modCtrl, 'Available Modifiers'),
                 const SizedBox(height: 12),
                 _buildTextField(reqModCtrl, 'Required Modifiers'),
+                const SizedBox(height: 12),
+                ModifierGroupsEditor(
+                  groups: modifierGroups,
+                  onChanged: (groups) =>
+                      setDialogState(() => modifierGroups = groups),
+                ),
                 const SizedBox(height: 12),
                 _buildTextField(tagsCtrl, 'Tags (for menu filters)'),
                 const SizedBox(height: 12),
@@ -1583,6 +1663,9 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
                           .map((e) => e.trim())
                           .where((e) => e.isNotEmpty)
                           .toList(),
+                      modifierGroupsJson: jsonEncode(
+                        modifierGroups.map((group) => group.toJson()).toList(),
+                      ),
                       tags: tags,
                       price: double.tryParse(priceCtrl.text) ?? 0.0,
                       stockQuantity: int.tryParse(stockCtrl.text) ?? 0,
@@ -1638,7 +1721,8 @@ class _ComboEditorState extends State<_ComboEditor> {
   @override
   Widget build(BuildContext context) {
     final theme = widget.theme;
-    final effectiveStation = _selectedStation ??
+    final effectiveStation =
+        _selectedStation ??
         (widget.stations.isNotEmpty ? widget.stations.first.name : null);
 
     return Column(
@@ -1699,10 +1783,7 @@ class _ComboEditorState extends State<_ComboEditor> {
             },
             title: Text(
               item.name.toUpperCase(),
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-              ),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
             ),
             subtitle: Text(
               '\$${item.price.toStringAsFixed(2)} • ${item.defaultStation}',
@@ -1753,8 +1834,7 @@ class _ComboEditorState extends State<_ComboEditor> {
               ? null
               : () async {
                   final name = _nameController.text.trim();
-                  final price =
-                      double.tryParse(_priceController.text) ?? 0.0;
+                  final price = double.tryParse(_priceController.text) ?? 0.0;
                   if (name.isEmpty) return;
                   final componentIds = _selectedComponentIds.toList();
                   final componentQtys = componentIds
@@ -1785,10 +1865,7 @@ class _ComboEditorState extends State<_ComboEditor> {
                 },
           child: const Text(
             'SAVE COMBO',
-            style: TextStyle(
-              fontWeight: FontWeight.w900,
-              letterSpacing: 0.5,
-            ),
+            style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.5),
           ),
         ),
       ],
@@ -1827,15 +1904,9 @@ class _ComboEditorState extends State<_ComboEditor> {
       controller: controller,
       keyboardType: keyboard,
       style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-      decoration: _inputDecoration(label).copyWith(hintText: hint, prefixText: prefix),
+      decoration: _inputDecoration(
+        label,
+      ).copyWith(hintText: hint, prefixText: prefix),
     );
   }
 }
-
-
-
-
-
-
-
-

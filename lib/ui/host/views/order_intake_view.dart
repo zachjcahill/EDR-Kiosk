@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../../models/modifier_group_selection.dart';
+import '../widgets/modifier_group_choices.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -1077,8 +1079,16 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
 
   void _handleItemTap(BuildContext context, WidgetRef ref, MenuItemData item) {
     final store = ref.read(hostStoreProvider);
+    final groups = decodeModifierGroups(item.modifierGroupsJson);
+
     final hasModifiers =
-        item.modifiers.isNotEmpty || item.requiredModifiers.isNotEmpty;
+        item.modifiers.isNotEmpty ||
+        item.requiredModifiers.isNotEmpty ||
+        groups.isNotEmpty;
+
+    final hasRequiredChoices =
+        item.requiredModifiers.isNotEmpty ||
+        groups.any((group) => group.isRequired);
 
     if (item.isCombo) {
       // Fetch combo components and add as a combo item
@@ -1102,8 +1112,10 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
       return;
     }
 
-    if (!hasModifiers || item.oneTouch) {
-      ref.read(intakeProvider.notifier).addItem(item);
+    if (!hasModifiers || (item.oneTouch && !hasRequiredChoices)) {
+      ref
+          .read(intakeProvider.notifier)
+          .addItem(item, selectedModifiers: initialModifierSelections(groups));
       HapticFeedback.lightImpact();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -1128,7 +1140,11 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
     List<String>? initialSelected,
     int initialQuantity = 1,
   }) {
-    List<String> selected = List.from(initialSelected ?? []);
+    final groups = decodeModifierGroups(item.modifierGroupsJson);
+    List<String> selected = initialModifierSelections(
+      groups,
+      existingSelections: initialSelected,
+    );
     int quantity = initialQuantity;
     final store = ref.read(hostStoreProvider);
 
@@ -1146,9 +1162,13 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
                   ...item.modifiers,
                   ...globals.map((g) => g.name),
                 }.toList();
-                bool isRequirementMet =
+                final legacyRequirementMet =
                     requiredMods.isEmpty ||
                     selected.any((s) => requiredMods.contains(s));
+
+                final isRequirementMet =
+                    legacyRequirementMet &&
+                    modifierGroupsSatisfied(groups, selected);
 
                 return AlertDialog(
                   backgroundColor: Theme.of(context).cardColor,
@@ -1188,150 +1208,160 @@ class OrderIntakeViewState extends ConsumerState<OrderIntakeView> {
                   ),
                   content: SizedBox(
                     width: 400,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'QUANTITY',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w900,
-                            color: Color(0xFF666666),
-                            letterSpacing: 1,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Container(
-                          height: 60,
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: Theme.of(context).dividerColor,
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'QUANTITY',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              color: Color(0xFF666666),
+                              letterSpacing: 1,
                             ),
-                            borderRadius: BorderRadius.circular(8),
                           ),
-                          child: Row(
+                          const SizedBox(height: 12),
+                          Container(
+                            height: 60,
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: Theme.of(context).dividerColor,
+                              ),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: IconButton(
+                                    icon: const Icon(Icons.remove, size: 20),
+                                    onPressed: quantity > 1
+                                        ? () => setDialogState(() => quantity--)
+                                        : null,
+                                  ),
+                                ),
+                                const VerticalDivider(width: 1),
+                                Expanded(
+                                  flex: 2,
+                                  child: Center(
+                                    child: Text(
+                                      '$quantity',
+                                      style: const TextStyle(
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const VerticalDivider(width: 1),
+                                Expanded(
+                                  child: IconButton(
+                                    icon: const Icon(Icons.add, size: 20),
+                                    onPressed:
+                                        (item.trackStock &&
+                                            quantity >= item.stockQuantity)
+                                        ? null
+                                        : () =>
+                                              setDialogState(() => quantity++),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                          Row(
                             children: [
-                              Expanded(
-                                child: IconButton(
-                                  icon: const Icon(Icons.remove, size: 20),
-                                  onPressed: quantity > 1
-                                      ? () => setDialogState(() => quantity--)
-                                      : null,
+                              const Text(
+                                'MODIFIERS',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w900,
+                                  color: Color(0xFF666666),
+                                  letterSpacing: 1,
                                 ),
                               ),
-                              const VerticalDivider(width: 1),
-                              Expanded(
-                                flex: 2,
-                                child: Center(
-                                  child: Text(
-                                    '$quantity',
-                                    style: const TextStyle(
-                                      fontSize: 22,
+                              const Spacer(),
+                              if (requiredMods.isNotEmpty)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.red.withValues(alpha: 0.1),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: const Text(
+                                    'SELECTION REQUIRED',
+                                    style: TextStyle(
+                                      color: Colors.red,
+                                      fontSize: 8,
                                       fontWeight: FontWeight.w900,
                                     ),
                                   ),
                                 ),
-                              ),
-                              const VerticalDivider(width: 1),
-                              Expanded(
-                                child: IconButton(
-                                  icon: const Icon(Icons.add, size: 20),
-                                  onPressed:
-                                      (item.trackStock &&
-                                          quantity >= item.stockQuantity)
-                                      ? null
-                                      : () => setDialogState(() => quantity++),
-                                ),
-                              ),
                             ],
                           ),
-                        ),
-                        const SizedBox(height: 24),
-                        Row(
-                          children: [
-                            const Text(
-                              'MODIFIERS',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w900,
-                                color: Color(0xFF666666),
-                                letterSpacing: 1,
-                              ),
-                            ),
-                            const Spacer(),
-                            if (requiredMods.isNotEmpty)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.red.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: const Text(
-                                  'SELECTION REQUIRED',
-                                  style: TextStyle(
-                                    color: Colors.red,
-                                    fontSize: 8,
-                                    fontWeight: FontWeight.w900,
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: allModifiers.map((mod) {
+                              final isSelected = selected.contains(mod);
+                              final isReq = requiredMods.contains(mod);
+                              return FilterChip(
+                                label: Text(
+                                  mod.replaceFirst(
+                                    RegExp(r'\s*\+\s*\$?\d+(?:\.\d+)?\s*$'),
+                                    '',
                                   ),
                                 ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: allModifiers.map((mod) {
-                            final isSelected = selected.contains(mod);
-                            final isReq = requiredMods.contains(mod);
-                            return FilterChip(
-                              label: Text(
-                                mod.replaceFirst(
-                                  RegExp(r'\s*\+\s*\$?\d+(?:\.\d+)?\s*$'),
-                                  '',
+                                selected: isSelected,
+                                onSelected: (val) => setDialogState(
+                                  () => val
+                                      ? selected.add(mod)
+                                      : selected.remove(mod),
                                 ),
-                              ),
-                              selected: isSelected,
-                              onSelected: (val) => setDialogState(
-                                () => val
-                                    ? selected.add(mod)
-                                    : selected.remove(mod),
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(6),
-                                side: BorderSide(
-                                  color: isReq && !isSelected
-                                      ? Colors.red
-                                      : (isSelected
-                                            ? Colors.transparent
-                                            : Theme.of(context).dividerColor),
-                                  width: isReq && !isSelected ? 1.5 : 1,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(6),
+                                  side: BorderSide(
+                                    color: isReq && !isSelected
+                                        ? Colors.red
+                                        : (isSelected
+                                              ? Colors.transparent
+                                              : Theme.of(context).dividerColor),
+                                    width: isReq && !isSelected ? 1.5 : 1,
+                                  ),
                                 ),
-                              ),
-                              backgroundColor: Colors.transparent,
-                              selectedColor: const Color(0xFF111111),
-                              labelStyle: TextStyle(
-                                color: isSelected
-                                    ? Colors.white
-                                    : (isReq
-                                          ? Colors.red.shade700
-                                          : Theme.of(
-                                              context,
-                                            ).textTheme.bodyMedium?.color),
-                                fontWeight: (isSelected || isReq)
-                                    ? FontWeight.w900
-                                    : FontWeight.w700,
-                                fontSize: 12,
-                              ),
-                              showCheckmark: false,
-                            );
-                          }).toList(),
-                        ),
-                      ],
+                                backgroundColor: Colors.transparent,
+                                selectedColor: const Color(0xFF111111),
+                                labelStyle: TextStyle(
+                                  color: isSelected
+                                      ? Colors.white
+                                      : (isReq
+                                            ? Colors.red.shade700
+                                            : Theme.of(
+                                                context,
+                                              ).textTheme.bodyMedium?.color),
+                                  fontWeight: (isSelected || isReq)
+                                      ? FontWeight.w900
+                                      : FontWeight.w700,
+                                  fontSize: 12,
+                                ),
+                                showCheckmark: false,
+                              );
+                            }).toList(),
+                          ),
+                          if (groups.isNotEmpty)
+                            ModifierGroupChoices(
+                              groups: groups,
+                              selected: selected,
+                              onChanged: (next) =>
+                                  setDialogState(() => selected = next),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                   actions: [

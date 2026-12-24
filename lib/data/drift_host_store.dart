@@ -18,7 +18,8 @@ class DriftHostStore implements HostStore {
   DriftHostStore({required this.db, required this.server});
 
   @override
-  Stream<List<MenuItemData>> watchMenuItems() => db.select(db.menuItems).watch();
+  Stream<List<MenuItemData>> watchMenuItems() =>
+      db.select(db.menuItems).watch();
 
   @override
   Stream<List<MenuItemData>> watchTrackedStockItems() => (db.select(
@@ -26,10 +27,11 @@ class DriftHostStore implements HostStore {
   )..where((t) => t.trackStock.equals(true))).watch();
 
   @override
-  Stream<List<MenuItemData>> watchLowStockItems() => (db.select(db.menuItems)
-        ..where((t) => t.trackStock.equals(true))
-        ..where((t) => t.stockQuantity.isSmallerOrEqualValue(5)))
-      .watch();
+  Stream<List<MenuItemData>> watchLowStockItems() =>
+      (db.select(db.menuItems)
+            ..where((t) => t.trackStock.equals(true))
+            ..where((t) => t.stockQuantity.isSmallerOrEqualValue(5)))
+          .watch();
 
   @override
   Stream<List<StationData>> watchStations() => db.select(db.stations).watch();
@@ -39,9 +41,9 @@ class DriftHostStore implements HostStore {
       db.select(db.globalModifiers).watch();
 
   @override
-  Stream<List<KDSOrderData>> watchOrders() => (db.select(db.kDSOrders)
-        ..orderBy([(t) => drift.OrderingTerm.desc(t.timestamp)]))
-      .watch();
+  Stream<List<KDSOrderData>> watchOrders() => (db.select(
+    db.kDSOrders,
+  )..orderBy([(t) => drift.OrderingTerm.desc(t.timestamp)])).watch();
 
   @override
   Stream<List<KDSItemData>> watchOrderItems(String orderUuid) => (db.select(
@@ -85,10 +87,11 @@ class DriftHostStore implements HostStore {
   )..where((t) => t.orderUuid.equals(orderUuid))).get();
 
   @override
-  Future<List<MenuItemData>> getLowStockItems() => (db.select(db.menuItems)
-        ..where((t) => t.trackStock.equals(true))
-        ..where((t) => t.stockQuantity.isSmallerOrEqualValue(5)))
-      .get();
+  Future<List<MenuItemData>> getLowStockItems() =>
+      (db.select(db.menuItems)
+            ..where((t) => t.trackStock.equals(true))
+            ..where((t) => t.stockQuantity.isSmallerOrEqualValue(5)))
+          .get();
 
   @override
   Future<Map<String, dynamic>> exportLibrary() async {
@@ -106,6 +109,7 @@ class DriftHostStore implements HostStore {
               'defaultStation': i.defaultStation,
               'modifiers': i.modifiers,
               'requiredModifiers': i.requiredModifiers,
+              'modifierGroupsJson': i.modifierGroupsJson,
               'tags': i.tags,
               'price': i.price,
               'stockQuantity': i.stockQuantity,
@@ -136,13 +140,18 @@ class DriftHostStore implements HostStore {
   Future<void> saveMenuItem(MenuItemDraft draft) async {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     if (draft.id != null) {
-      await (db.update(db.menuItems)..where((t) => t.id.equals(draft.id!))).write(
+      await (db.update(
+        db.menuItems,
+      )..where((t) => t.id.equals(draft.id!))).write(
         MenuItemsCompanion(
           name: drift.Value(draft.name),
           category: drift.Value(draft.category),
           defaultStation: drift.Value(draft.defaultStation),
           modifiers: drift.Value(draft.modifiers),
           requiredModifiers: drift.Value(draft.requiredModifiers),
+          modifierGroupsJson: draft.modifierGroupsJson == null
+              ? const drift.Value.absent()
+              : drift.Value(draft.modifierGroupsJson!),
           tags: drift.Value(draft.tags),
           price: drift.Value(draft.price),
           stockQuantity: drift.Value(draft.stockQuantity),
@@ -153,25 +162,30 @@ class DriftHostStore implements HostStore {
         ),
       );
     } else {
-      await db.into(db.menuItems).insert(
-        MenuItemsCompanion.insert(
-          guid: drift.Value(
-            draft.guid.isEmpty ? const Uuid().v4() : draft.guid,
-          ),
-          name: draft.name,
-          category: draft.category,
-          defaultStation: draft.defaultStation,
-          modifiers: draft.modifiers,
-          requiredModifiers: drift.Value(draft.requiredModifiers),
-          tags: drift.Value(draft.tags),
-          price: drift.Value(draft.price),
-          stockQuantity: drift.Value(draft.stockQuantity),
-          trackStock: drift.Value(draft.trackStock),
-          oneTouch: drift.Value(draft.oneTouch),
-          isCombo: drift.Value(draft.isCombo),
-          updatedAtMs: drift.Value(nowMs),
-        ),
-      );
+      await db
+          .into(db.menuItems)
+          .insert(
+            MenuItemsCompanion.insert(
+              guid: drift.Value(
+                draft.guid.isEmpty ? const Uuid().v4() : draft.guid,
+              ),
+              name: draft.name,
+              category: draft.category,
+              defaultStation: draft.defaultStation,
+              modifiers: draft.modifiers,
+              requiredModifiers: drift.Value(draft.requiredModifiers),
+              modifierGroupsJson: draft.modifierGroupsJson == null
+                  ? const drift.Value.absent()
+                  : drift.Value(draft.modifierGroupsJson!),
+              tags: drift.Value(draft.tags),
+              price: drift.Value(draft.price),
+              stockQuantity: drift.Value(draft.stockQuantity),
+              trackStock: drift.Value(draft.trackStock),
+              oneTouch: drift.Value(draft.oneTouch),
+              isCombo: drift.Value(draft.isCombo),
+              updatedAtMs: drift.Value(nowMs),
+            ),
+          );
     }
   }
 
@@ -180,20 +194,19 @@ class DriftHostStore implements HostStore {
       (db.delete(db.menuItems)..where((t) => t.id.equals(id))).go();
 
   @override
-  Stream<List<MenuItemData>> watchCombos() => (db.select(db.menuItems)
-        ..where((t) => t.isCombo.equals(true)))
-      .watch();
+  Stream<List<MenuItemData>> watchCombos() =>
+      (db.select(db.menuItems)..where((t) => t.isCombo.equals(true))).watch();
 
   @override
   Future<List<MenuItemData>> getComboComponents(int comboId) async {
-    final components = await (db.select(db.comboComponents)
-          ..where((t) => t.comboItemId.equals(comboId)))
-        .get();
+    final components = await (db.select(
+      db.comboComponents,
+    )..where((t) => t.comboItemId.equals(comboId))).get();
     final result = <MenuItemData>[];
     for (final comp in components) {
-      final item = await (db.select(db.menuItems)
-            ..where((t) => t.id.equals(comp.componentItemId)))
-          .getSingleOrNull();
+      final item = await (db.select(
+        db.menuItems,
+      )..where((t) => t.id.equals(comp.componentItemId))).getSingleOrNull();
       if (item != null) result.add(item);
     }
     return result;
@@ -211,35 +224,39 @@ class DriftHostStore implements HostStore {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     await db.transaction(() async {
       // Create the combo as a menu item with isCombo=true
-      final comboId = await db.into(db.menuItems).insert(
-        MenuItemsCompanion.insert(
-          guid: drift.Value(const Uuid().v4()),
-          name: name,
-          category: category,
-          defaultStation: defaultStation,
-          modifiers: const <String>[],
-          requiredModifiers: const drift.Value(<String>[]),
-          tags: const drift.Value(<String>[]),
-          price: drift.Value(price),
-          stockQuantity: const drift.Value(0),
-          trackStock: const drift.Value(false),
-          oneTouch: const drift.Value(false),
-          isCombo: const drift.Value(true),
-          updatedAtMs: drift.Value(nowMs),
-        ),
-      );
+      final comboId = await db
+          .into(db.menuItems)
+          .insert(
+            MenuItemsCompanion.insert(
+              guid: drift.Value(const Uuid().v4()),
+              name: name,
+              category: category,
+              defaultStation: defaultStation,
+              modifiers: const <String>[],
+              requiredModifiers: const drift.Value(<String>[]),
+              tags: const drift.Value(<String>[]),
+              price: drift.Value(price),
+              stockQuantity: const drift.Value(0),
+              trackStock: const drift.Value(false),
+              oneTouch: const drift.Value(false),
+              isCombo: const drift.Value(true),
+              updatedAtMs: drift.Value(nowMs),
+            ),
+          );
       // Add components
       for (var i = 0; i < componentItemIds.length; i++) {
-        await db.into(db.comboComponents).insert(
-          ComboComponentsCompanion.insert(
-            comboItemId: comboId,
-            componentItemId: componentItemIds[i],
-            quantity: drift.Value(
-              i < componentQuantities.length ? componentQuantities[i] : 1,
-            ),
-            updatedAtMs: drift.Value(nowMs),
-          ),
-        );
+        await db
+            .into(db.comboComponents)
+            .insert(
+              ComboComponentsCompanion.insert(
+                comboItemId: comboId,
+                componentItemId: componentItemIds[i],
+                quantity: drift.Value(
+                  i < componentQuantities.length ? componentQuantities[i] : 1,
+                ),
+                updatedAtMs: drift.Value(nowMs),
+              ),
+            );
       }
     });
   }
@@ -247,9 +264,9 @@ class DriftHostStore implements HostStore {
   @override
   Future<void> deleteCombo(int id) async {
     await db.transaction(() async {
-      await (db.delete(db.comboComponents)
-            ..where((t) => t.comboItemId.equals(id)))
-          .go();
+      await (db.delete(
+        db.comboComponents,
+      )..where((t) => t.comboItemId.equals(id))).go();
       await (db.delete(db.menuItems)..where((t) => t.id.equals(id))).go();
     });
   }
@@ -261,24 +278,28 @@ class DriftHostStore implements HostStore {
     int quantity,
   ) async {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
-    await db.into(db.comboComponents).insert(
-      ComboComponentsCompanion.insert(
-        comboItemId: comboId,
-        componentItemId: componentItemId,
-        quantity: drift.Value(quantity),
-        updatedAtMs: drift.Value(nowMs),
-      ),
-    );
+    await db
+        .into(db.comboComponents)
+        .insert(
+          ComboComponentsCompanion.insert(
+            comboItemId: comboId,
+            componentItemId: componentItemId,
+            quantity: drift.Value(quantity),
+            updatedAtMs: drift.Value(nowMs),
+          ),
+        );
   }
 
   @override
   Future<void> removeComboComponent(int comboId, int componentItemId) async {
-    await (db.delete(db.comboComponents)
-          ..where((t) =>
+    await (db.delete(db.comboComponents)..where(
+          (t) =>
               t.comboItemId.equals(comboId) &
-              t.componentItemId.equals(componentItemId)))
+              t.componentItemId.equals(componentItemId),
+        ))
         .go();
   }
+
   @override
   Future<void> setStock(int id, int quantity) =>
       (db.update(db.menuItems)..where((t) => t.id.equals(id))).write(
@@ -299,9 +320,14 @@ class DriftHostStore implements HostStore {
         ),
       );
     } else {
-      await db.into(db.stations).insert(
-        StationsCompanion.insert(name: name, updatedAtMs: drift.Value(nowMs)),
-      );
+      await db
+          .into(db.stations)
+          .insert(
+            StationsCompanion.insert(
+              name: name,
+              updatedAtMs: drift.Value(nowMs),
+            ),
+          );
     }
   }
 
@@ -322,12 +348,14 @@ class DriftHostStore implements HostStore {
         ),
       );
     } else {
-      await db.into(db.globalModifiers).insert(
-        GlobalModifiersCompanion.insert(
-          name: name,
-          updatedAtMs: drift.Value(nowMs),
-        ),
-      );
+      await db
+          .into(db.globalModifiers)
+          .insert(
+            GlobalModifiersCompanion.insert(
+              name: name,
+              updatedAtMs: drift.Value(nowMs),
+            ),
+          );
     }
   }
 
@@ -343,21 +371,27 @@ class DriftHostStore implements HostStore {
       for (final s in (data['stations'] as List? ?? [])) {
         final name = (s['name'] ?? '').toString();
         if (name.isEmpty) continue;
-        final existing = existingStations.where((e) => e.name == name).firstOrNull;
+        final existing = existingStations
+            .where((e) => e.name == name)
+            .firstOrNull;
         if (existing != null) {
-          await (db.update(db.stations)..where((t) => t.id.equals(existing.id))).write(
+          await (db.update(
+            db.stations,
+          )..where((t) => t.id.equals(existing.id))).write(
             StationsCompanion(
               name: drift.Value(name),
               updatedAtMs: drift.Value(nowMs),
             ),
           );
         } else {
-          await db.into(db.stations).insert(
-            StationsCompanion.insert(
-              name: name,
-              updatedAtMs: drift.Value(nowMs),
-            ),
-          );
+          await db
+              .into(db.stations)
+              .insert(
+                StationsCompanion.insert(
+                  name: name,
+                  updatedAtMs: drift.Value(nowMs),
+                ),
+              );
         }
       }
 
@@ -365,30 +399,34 @@ class DriftHostStore implements HostStore {
       for (final m in (data['globalModifiers'] as List? ?? [])) {
         final name = (m['name'] ?? '').toString();
         if (name.isEmpty) continue;
-        final existing = existingModifiers.where((e) => e.name == name).firstOrNull;
+        final existing = existingModifiers
+            .where((e) => e.name == name)
+            .firstOrNull;
         if (existing != null) {
-          await (db.update(db.globalModifiers)..where((t) => t.id.equals(existing.id))).write(
+          await (db.update(
+            db.globalModifiers,
+          )..where((t) => t.id.equals(existing.id))).write(
             GlobalModifiersCompanion(
               name: drift.Value(name),
               updatedAtMs: drift.Value(nowMs),
             ),
           );
         } else {
-          await db.into(db.globalModifiers).insert(
-            GlobalModifiersCompanion.insert(
-              name: name,
-              updatedAtMs: drift.Value(nowMs),
-            ),
-          );
+          await db
+              .into(db.globalModifiers)
+              .insert(
+                GlobalModifiersCompanion.insert(
+                  name: name,
+                  updatedAtMs: drift.Value(nowMs),
+                ),
+              );
         }
       }
       final existingItems = await db.select(db.menuItems).get();
       for (final i in (data['menuItems'] as List? ?? [])) {
         final name = (i['name'] ?? 'Unknown Item').toString();
         final companion = MenuItemsCompanion(
-          guid: drift.Value(
-            (i['guid'] ?? const Uuid().v4()).toString(),
-          ),
+          guid: drift.Value((i['guid'] ?? const Uuid().v4()).toString()),
           name: drift.Value(name),
           category: drift.Value((i['category'] ?? 'All Items').toString()),
           defaultStation: drift.Value(
@@ -396,17 +434,20 @@ class DriftHostStore implements HostStore {
           ),
           modifiers: drift.Value(_strList(i['modifiers'])),
           requiredModifiers: drift.Value(_strList(i['requiredModifiers'])),
+          modifierGroupsJson: i['modifierGroupsJson'] == null
+              ? const drift.Value.absent()
+              : drift.Value(i['modifierGroupsJson'].toString()),
           tags: drift.Value(_strList(i['tags'])),
           price: drift.Value((i['price'] as num?)?.toDouble() ?? 0.0),
-          stockQuantity: drift.Value((i['stockQuantity'] as num?)?.toInt() ?? 0),
+          stockQuantity: drift.Value(
+            (i['stockQuantity'] as num?)?.toInt() ?? 0,
+          ),
           trackStock: drift.Value(i['trackStock'] == true),
           oneTouch: drift.Value(i['oneTouch'] == true),
           isCombo: drift.Value(i['isCombo'] == true),
           updatedAtMs: drift.Value(nowMs),
         );
-        final existing = existingItems
-            .where((e) => e.name == name)
-            .firstOrNull;
+        final existing = existingItems.where((e) => e.name == name).firstOrNull;
         if (existing != null) {
           await (db.update(
             db.menuItems,
@@ -465,9 +506,7 @@ class DriftHostStore implements HostStore {
   Future<void> recallOrder(String orderUuid) async {
     final order = await recallOrderInDatabase(db: db, orderUuid: orderUuid);
     if (order == null) return;
-    server.broadcast(
-      jsonEncode({'type': 'OrderCreated', 'order': order}),
-    );
+    server.broadcast(jsonEncode({'type': 'OrderCreated', 'order': order}));
   }
 
   @override

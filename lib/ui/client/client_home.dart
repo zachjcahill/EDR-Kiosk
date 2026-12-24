@@ -536,7 +536,7 @@ class _ClientHomeState extends ConsumerState<ClientHome>
         );
       },
       child: RepaintBoundary(
-        child: _TicketCard(
+        child: TicketCard(
           key: ValueKey(ticket.uuid),
           order: ticket,
           stationFilter: stationTag,
@@ -1478,14 +1478,14 @@ class _ClientHomeState extends ConsumerState<ClientHome>
   }
 }
 
-class _TicketCard extends ConsumerStatefulWidget {
+class TicketCard extends ConsumerStatefulWidget {
   final ClientOrder order;
   final String stationFilter;
   final VoidCallback? onFinished;
   final AppSettings settings;
   final bool isRushMode;
 
-  const _TicketCard({
+  const TicketCard({
     super.key,
     required this.order,
     required this.stationFilter,
@@ -1495,10 +1495,10 @@ class _TicketCard extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<_TicketCard> createState() => _TicketCardState();
+  ConsumerState<TicketCard> createState() => _TicketCardState();
 }
 
-class _TicketCardState extends ConsumerState<_TicketCard> {
+class _TicketCardState extends ConsumerState<TicketCard> {
   /// Drives the always-visible scrollbar on the item list.
   ///
   /// An explicit controller rather than the implicit primary one: the board is

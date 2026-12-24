@@ -1,9 +1,12 @@
 import 'dart:io' if (dart.library.js_interop) '../web_io_stub.dart';
 import 'dart:isolate';
 import 'package:drift/drift.dart';
-import 'package:drift/native.dart' if (dart.library.js_interop) '../web_drift_native_stub.dart';
-import 'package:drift/isolate.dart' if (dart.library.js_interop) '../web_drift_isolate_stub.dart';
-import 'package:path_provider/path_provider.dart' if (dart.library.js_interop) '../web_path_provider_stub.dart';
+import 'package:drift/native.dart'
+    if (dart.library.js_interop) '../web_drift_native_stub.dart';
+import 'package:drift/isolate.dart'
+    if (dart.library.js_interop) '../web_drift_isolate_stub.dart';
+import 'package:path_provider/path_provider.dart'
+    if (dart.library.js_interop) '../web_path_provider_stub.dart';
 import 'package:path/path.dart' as p;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'order_status.dart';
@@ -36,6 +39,10 @@ class MenuItems extends Table {
   RealColumn get price => real().withDefault(const Constant(0.0))();
   TextColumn get requiredModifiers =>
       text().map(const NullableListStringConverter()).nullable()();
+  // JSON-encoded structured modifier groups.
+  // Empty for existing menu items.
+  TextColumn get modifierGroupsJson =>
+      text().withDefault(const Constant('[]'))();
   TextColumn get tags =>
       text().map(const NullableListStringConverter()).nullable()();
   IntColumn get stockQuantity => integer().withDefault(const Constant(0))();
@@ -140,7 +147,7 @@ class KDSDatabase extends _$KDSDatabase {
   KDSDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 14;
+  int get schemaVersion => 15;
 
   @override
   MigrationStrategy get migration {
@@ -277,6 +284,11 @@ class KDSDatabase extends _$KDSDatabase {
             await m.addColumn(menuItems, menuItems.isCombo);
           } catch (e) {}
           await m.createTable(comboComponents);
+        }
+        if (from < 15) {
+          // Version 15: structured modifier groups.
+          // Additive migration preserves legacy menu modifiers.
+          await m.addColumn(menuItems, menuItems.modifierGroupsJson);
         }
       },
     );

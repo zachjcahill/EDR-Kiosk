@@ -111,7 +111,7 @@ void main() {
       // Touching the database is what runs the migration.
       await db.customSelect('SELECT 1').get();
 
-      expect(db.schemaVersion, 13);
+      expect(db.schemaVersion, 15);
 
       final orders = await db.select(db.kDSOrders).get();
       expect(
@@ -159,7 +159,7 @@ void main() {
 
       await db.customSelect('SELECT 1').get();
 
-      expect(db.schemaVersion, 13);
+      expect(db.schemaVersion, 15);
       expect((await db.select(db.kDSOrders).get()).length, 2);
       expect((await db.select(db.kDSItems).get()).length, 2);
 

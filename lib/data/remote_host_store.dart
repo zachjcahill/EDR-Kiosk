@@ -62,22 +62,30 @@ class RemoteHostStore implements HostStore {
 
   // `late final` so each topic is projected once, on first use, and every
   // later `watchX()` call returns the identical stream instance.
-  late final Stream<List<MenuItemData>> _menuItems = _snapshots.map((s) => s.menu);
+  late final Stream<List<MenuItemData>> _menuItems = _snapshots.map(
+    (s) => s.menu,
+  );
   late final Stream<List<MenuItemData>> _trackedItems = _snapshots.map(
     (s) => s.menu.where((i) => i.trackStock).toList(),
   );
   late final Stream<List<MenuItemData>> _lowStockItems = _snapshots.map(
     (s) => s.menu.where((i) => i.trackStock && i.stockQuantity <= 5).toList(),
   );
-  late final Stream<List<StationData>> _stations =
-      _snapshots.map((s) => s.stations);
-  late final Stream<List<GlobalModifierData>> _modifiers =
-      _snapshots.map((s) => s.modifiers);
-  late final Stream<List<KDSOrderData>> _orders = _snapshots.map((s) => s.orders);
-  late final Stream<List<ItemSalesStat>> _analytics =
-      _snapshots.map((s) => s.analytics);
-  late final Stream<List<ConnectedClient>> _clients =
-      _snapshots.map((s) => s.clients);
+  late final Stream<List<StationData>> _stations = _snapshots.map(
+    (s) => s.stations,
+  );
+  late final Stream<List<GlobalModifierData>> _modifiers = _snapshots.map(
+    (s) => s.modifiers,
+  );
+  late final Stream<List<KDSOrderData>> _orders = _snapshots.map(
+    (s) => s.orders,
+  );
+  late final Stream<List<ItemSalesStat>> _analytics = _snapshots.map(
+    (s) => s.analytics,
+  );
+  late final Stream<List<ConnectedClient>> _clients = _snapshots.map(
+    (s) => s.clients,
+  );
 
   final _orderItemStreams = <String, Stream<List<KDSItemData>>>{};
 
@@ -179,6 +187,7 @@ class RemoteHostStore implements HostStore {
               'defaultStation': i.defaultStation,
               'modifiers': i.modifiers,
               'requiredModifiers': i.requiredModifiers,
+              'modifierGroupsJson': i.modifierGroupsJson,
               'tags': i.tags,
               'price': i.price,
               'stockQuantity': i.stockQuantity,
@@ -321,8 +330,7 @@ class RemoteHostStore implements HostStore {
       client.recallOrder(orderUuid);
 
   @override
-  Future<void> clearSalesAndHistory() async =>
-      client.clearSalesAndHistory();
+  Future<void> clearSalesAndHistory() async => client.clearSalesAndHistory();
 
   // ── Kitchen communications ────────────────────────────────────
 

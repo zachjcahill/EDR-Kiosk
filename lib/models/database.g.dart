@@ -1057,6 +1057,18 @@ class $MenuItemsTable extends MenuItems
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   ).withConverter<List<String>>($MenuItemsTable.$converterrequiredModifiers);
+  static const VerificationMeta _modifierGroupsJsonMeta =
+      const VerificationMeta('modifierGroupsJson');
+  @override
+  late final GeneratedColumn<String> modifierGroupsJson =
+      GeneratedColumn<String>(
+        'modifier_groups_json',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('[]'),
+      );
   @override
   late final GeneratedColumnWithTypeConverter<List<String>, String> tags =
       GeneratedColumn<String>(
@@ -1145,6 +1157,7 @@ class $MenuItemsTable extends MenuItems
     modifiers,
     price,
     requiredModifiers,
+    modifierGroupsJson,
     tags,
     stockQuantity,
     trackStock,
@@ -1204,6 +1217,15 @@ class $MenuItemsTable extends MenuItems
       context.handle(
         _priceMeta,
         price.isAcceptableOrUnknown(data['price']!, _priceMeta),
+      );
+    }
+    if (data.containsKey('modifier_groups_json')) {
+      context.handle(
+        _modifierGroupsJsonMeta,
+        modifierGroupsJson.isAcceptableOrUnknown(
+          data['modifier_groups_json']!,
+          _modifierGroupsJsonMeta,
+        ),
       );
     }
     if (data.containsKey('stock_quantity')) {
@@ -1287,6 +1309,10 @@ class $MenuItemsTable extends MenuItems
           data['${effectivePrefix}required_modifiers'],
         ),
       ),
+      modifierGroupsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}modifier_groups_json'],
+      )!,
       tags: $MenuItemsTable.$convertertags.fromSql(
         attachedDatabase.typeMapping.read(
           DriftSqlType.string,
@@ -1338,6 +1364,7 @@ class MenuItemData extends DataClass implements Insertable<MenuItemData> {
   final List<String> modifiers;
   final double price;
   final List<String> requiredModifiers;
+  final String modifierGroupsJson;
   final List<String> tags;
   final int stockQuantity;
   final bool trackStock;
@@ -1353,6 +1380,7 @@ class MenuItemData extends DataClass implements Insertable<MenuItemData> {
     required this.modifiers,
     required this.price,
     required this.requiredModifiers,
+    required this.modifierGroupsJson,
     required this.tags,
     required this.stockQuantity,
     required this.trackStock,
@@ -1379,6 +1407,7 @@ class MenuItemData extends DataClass implements Insertable<MenuItemData> {
         $MenuItemsTable.$converterrequiredModifiers.toSql(requiredModifiers),
       );
     }
+    map['modifier_groups_json'] = Variable<String>(modifierGroupsJson);
     {
       map['tags'] = Variable<String>(
         $MenuItemsTable.$convertertags.toSql(tags),
@@ -1402,6 +1431,7 @@ class MenuItemData extends DataClass implements Insertable<MenuItemData> {
       modifiers: Value(modifiers),
       price: Value(price),
       requiredModifiers: Value(requiredModifiers),
+      modifierGroupsJson: Value(modifierGroupsJson),
       tags: Value(tags),
       stockQuantity: Value(stockQuantity),
       trackStock: Value(trackStock),
@@ -1427,6 +1457,9 @@ class MenuItemData extends DataClass implements Insertable<MenuItemData> {
       requiredModifiers: serializer.fromJson<List<String>>(
         json['requiredModifiers'],
       ),
+      modifierGroupsJson: serializer.fromJson<String>(
+        json['modifierGroupsJson'],
+      ),
       tags: serializer.fromJson<List<String>>(json['tags']),
       stockQuantity: serializer.fromJson<int>(json['stockQuantity']),
       trackStock: serializer.fromJson<bool>(json['trackStock']),
@@ -1447,6 +1480,7 @@ class MenuItemData extends DataClass implements Insertable<MenuItemData> {
       'modifiers': serializer.toJson<List<String>>(modifiers),
       'price': serializer.toJson<double>(price),
       'requiredModifiers': serializer.toJson<List<String>>(requiredModifiers),
+      'modifierGroupsJson': serializer.toJson<String>(modifierGroupsJson),
       'tags': serializer.toJson<List<String>>(tags),
       'stockQuantity': serializer.toJson<int>(stockQuantity),
       'trackStock': serializer.toJson<bool>(trackStock),
@@ -1465,6 +1499,7 @@ class MenuItemData extends DataClass implements Insertable<MenuItemData> {
     List<String>? modifiers,
     double? price,
     List<String>? requiredModifiers,
+    String? modifierGroupsJson,
     List<String>? tags,
     int? stockQuantity,
     bool? trackStock,
@@ -1480,6 +1515,7 @@ class MenuItemData extends DataClass implements Insertable<MenuItemData> {
     modifiers: modifiers ?? this.modifiers,
     price: price ?? this.price,
     requiredModifiers: requiredModifiers ?? this.requiredModifiers,
+    modifierGroupsJson: modifierGroupsJson ?? this.modifierGroupsJson,
     tags: tags ?? this.tags,
     stockQuantity: stockQuantity ?? this.stockQuantity,
     trackStock: trackStock ?? this.trackStock,
@@ -1501,6 +1537,9 @@ class MenuItemData extends DataClass implements Insertable<MenuItemData> {
       requiredModifiers: data.requiredModifiers.present
           ? data.requiredModifiers.value
           : this.requiredModifiers,
+      modifierGroupsJson: data.modifierGroupsJson.present
+          ? data.modifierGroupsJson.value
+          : this.modifierGroupsJson,
       tags: data.tags.present ? data.tags.value : this.tags,
       stockQuantity: data.stockQuantity.present
           ? data.stockQuantity.value
@@ -1527,6 +1566,7 @@ class MenuItemData extends DataClass implements Insertable<MenuItemData> {
           ..write('modifiers: $modifiers, ')
           ..write('price: $price, ')
           ..write('requiredModifiers: $requiredModifiers, ')
+          ..write('modifierGroupsJson: $modifierGroupsJson, ')
           ..write('tags: $tags, ')
           ..write('stockQuantity: $stockQuantity, ')
           ..write('trackStock: $trackStock, ')
@@ -1547,6 +1587,7 @@ class MenuItemData extends DataClass implements Insertable<MenuItemData> {
     modifiers,
     price,
     requiredModifiers,
+    modifierGroupsJson,
     tags,
     stockQuantity,
     trackStock,
@@ -1566,6 +1607,7 @@ class MenuItemData extends DataClass implements Insertable<MenuItemData> {
           other.modifiers == this.modifiers &&
           other.price == this.price &&
           other.requiredModifiers == this.requiredModifiers &&
+          other.modifierGroupsJson == this.modifierGroupsJson &&
           other.tags == this.tags &&
           other.stockQuantity == this.stockQuantity &&
           other.trackStock == this.trackStock &&
@@ -1583,6 +1625,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItemData> {
   final Value<List<String>> modifiers;
   final Value<double> price;
   final Value<List<String>> requiredModifiers;
+  final Value<String> modifierGroupsJson;
   final Value<List<String>> tags;
   final Value<int> stockQuantity;
   final Value<bool> trackStock;
@@ -1598,6 +1641,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItemData> {
     this.modifiers = const Value.absent(),
     this.price = const Value.absent(),
     this.requiredModifiers = const Value.absent(),
+    this.modifierGroupsJson = const Value.absent(),
     this.tags = const Value.absent(),
     this.stockQuantity = const Value.absent(),
     this.trackStock = const Value.absent(),
@@ -1614,6 +1658,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItemData> {
     required List<String> modifiers,
     this.price = const Value.absent(),
     this.requiredModifiers = const Value.absent(),
+    this.modifierGroupsJson = const Value.absent(),
     this.tags = const Value.absent(),
     this.stockQuantity = const Value.absent(),
     this.trackStock = const Value.absent(),
@@ -1633,6 +1678,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItemData> {
     Expression<String>? modifiers,
     Expression<double>? price,
     Expression<String>? requiredModifiers,
+    Expression<String>? modifierGroupsJson,
     Expression<String>? tags,
     Expression<int>? stockQuantity,
     Expression<bool>? trackStock,
@@ -1649,6 +1695,8 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItemData> {
       if (modifiers != null) 'modifiers': modifiers,
       if (price != null) 'price': price,
       if (requiredModifiers != null) 'required_modifiers': requiredModifiers,
+      if (modifierGroupsJson != null)
+        'modifier_groups_json': modifierGroupsJson,
       if (tags != null) 'tags': tags,
       if (stockQuantity != null) 'stock_quantity': stockQuantity,
       if (trackStock != null) 'track_stock': trackStock,
@@ -1667,6 +1715,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItemData> {
     Value<List<String>>? modifiers,
     Value<double>? price,
     Value<List<String>>? requiredModifiers,
+    Value<String>? modifierGroupsJson,
     Value<List<String>>? tags,
     Value<int>? stockQuantity,
     Value<bool>? trackStock,
@@ -1683,6 +1732,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItemData> {
       modifiers: modifiers ?? this.modifiers,
       price: price ?? this.price,
       requiredModifiers: requiredModifiers ?? this.requiredModifiers,
+      modifierGroupsJson: modifierGroupsJson ?? this.modifierGroupsJson,
       tags: tags ?? this.tags,
       stockQuantity: stockQuantity ?? this.stockQuantity,
       trackStock: trackStock ?? this.trackStock,
@@ -1725,6 +1775,9 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItemData> {
         ),
       );
     }
+    if (modifierGroupsJson.present) {
+      map['modifier_groups_json'] = Variable<String>(modifierGroupsJson.value);
+    }
     if (tags.present) {
       map['tags'] = Variable<String>(
         $MenuItemsTable.$convertertags.toSql(tags.value),
@@ -1759,6 +1812,7 @@ class MenuItemsCompanion extends UpdateCompanion<MenuItemData> {
           ..write('modifiers: $modifiers, ')
           ..write('price: $price, ')
           ..write('requiredModifiers: $requiredModifiers, ')
+          ..write('modifierGroupsJson: $modifierGroupsJson, ')
           ..write('tags: $tags, ')
           ..write('stockQuantity: $stockQuantity, ')
           ..write('trackStock: $trackStock, ')
@@ -3700,6 +3754,7 @@ typedef $$MenuItemsTableCreateCompanionBuilder =
       required List<String> modifiers,
       Value<double> price,
       Value<List<String>> requiredModifiers,
+      Value<String> modifierGroupsJson,
       Value<List<String>> tags,
       Value<int> stockQuantity,
       Value<bool> trackStock,
@@ -3717,6 +3772,7 @@ typedef $$MenuItemsTableUpdateCompanionBuilder =
       Value<List<String>> modifiers,
       Value<double> price,
       Value<List<String>> requiredModifiers,
+      Value<String> modifierGroupsJson,
       Value<List<String>> tags,
       Value<int> stockQuantity,
       Value<bool> trackStock,
@@ -3815,6 +3871,11 @@ class $$MenuItemsTableFilterComposer
   get requiredModifiers => $composableBuilder(
     column: $table.requiredModifiers,
     builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<String> get modifierGroupsJson => $composableBuilder(
+    column: $table.modifierGroupsJson,
+    builder: (column) => ColumnFilters(column),
   );
 
   ColumnWithTypeConverterFilters<List<String>, List<String>, String> get tags =>
@@ -3948,6 +4009,11 @@ class $$MenuItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get modifierGroupsJson => $composableBuilder(
+    column: $table.modifierGroupsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get tags => $composableBuilder(
     column: $table.tags,
     builder: (column) => ColumnOrderings(column),
@@ -4014,6 +4080,11 @@ class $$MenuItemsTableAnnotationComposer
   GeneratedColumnWithTypeConverter<List<String>, String>
   get requiredModifiers => $composableBuilder(
     column: $table.requiredModifiers,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get modifierGroupsJson => $composableBuilder(
+    column: $table.modifierGroupsJson,
     builder: (column) => column,
   );
 
@@ -4128,6 +4199,7 @@ class $$MenuItemsTableTableManager
                 Value<List<String>> modifiers = const Value.absent(),
                 Value<double> price = const Value.absent(),
                 Value<List<String>> requiredModifiers = const Value.absent(),
+                Value<String> modifierGroupsJson = const Value.absent(),
                 Value<List<String>> tags = const Value.absent(),
                 Value<int> stockQuantity = const Value.absent(),
                 Value<bool> trackStock = const Value.absent(),
@@ -4143,6 +4215,7 @@ class $$MenuItemsTableTableManager
                 modifiers: modifiers,
                 price: price,
                 requiredModifiers: requiredModifiers,
+                modifierGroupsJson: modifierGroupsJson,
                 tags: tags,
                 stockQuantity: stockQuantity,
                 trackStock: trackStock,
@@ -4160,6 +4233,7 @@ class $$MenuItemsTableTableManager
                 required List<String> modifiers,
                 Value<double> price = const Value.absent(),
                 Value<List<String>> requiredModifiers = const Value.absent(),
+                Value<String> modifierGroupsJson = const Value.absent(),
                 Value<List<String>> tags = const Value.absent(),
                 Value<int> stockQuantity = const Value.absent(),
                 Value<bool> trackStock = const Value.absent(),
@@ -4175,6 +4249,7 @@ class $$MenuItemsTableTableManager
                 modifiers: modifiers,
                 price: price,
                 requiredModifiers: requiredModifiers,
+                modifierGroupsJson: modifierGroupsJson,
                 tags: tags,
                 stockQuantity: stockQuantity,
                 trackStock: trackStock,

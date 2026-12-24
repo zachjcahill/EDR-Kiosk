@@ -477,6 +477,7 @@ class SentQueueView extends ConsumerWidget {
           modifiers: [],
           price: item.price,
           requiredModifiers: [],
+          modifierGroupsJson: '[]',
           tags: [],
           stockQuantity: 0,
           trackStock: false,

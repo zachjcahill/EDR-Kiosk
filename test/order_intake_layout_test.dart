@@ -1,7 +1,12 @@
+import 'dart:convert';
+
 import 'package:dartkds/data/host_store.dart';
 import 'package:dartkds/models/connected_client.dart';
 import 'package:dartkds/models/database.dart';
 import 'package:dartkds/providers/host_store_provider.dart';
+import 'package:dartkds/providers/intake_provider.dart';
+import 'package:dartkds/providers/settings_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dartkds/ui/host/views/order_intake_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,8 +21,19 @@ import 'package:flutter_test/flutter_test.dart';
 /// something.
 void main() {
   const phone = Size(420, 800);
+  late SharedPreferences testPrefs;
 
-  MenuItemData item(int id, String name) => MenuItemData(
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({'enableConfetti': false});
+    testPrefs = await SharedPreferences.getInstance();
+  });
+
+  MenuItemData item(
+    int id,
+    String name, {
+    String modifierGroupsJson = '[]',
+    bool oneTouch = false,
+  }) => MenuItemData(
     id: id,
     guid: 'g$id',
     name: name,
@@ -25,18 +41,22 @@ void main() {
     defaultStation: 'GRILL',
     modifiers: const [],
     requiredModifiers: const [],
+    modifierGroupsJson: modifierGroupsJson,
     tags: const [],
     price: 9.5,
     stockQuantity: 20,
     trackStock: false,
-    oneTouch: false,
+    oneTouch: oneTouch,
     isCombo: false,
     updatedAtMs: 0,
   );
 
-  Widget wrap(List<MenuItemData> items) {
+  Widget wrap(List<MenuItemData> items, {StubHostStore? store}) {
     return ProviderScope(
-      overrides: [hostStoreProvider.overrideWithValue(StubHostStore(items))],
+      overrides: [
+        hostStoreProvider.overrideWithValue(store ?? StubHostStore(items)),
+        sharedPrefsProvider.overrideWithValue(testPrefs),
+      ],
       // Sized to the phone for every test, so a test that forgets to call
       // `usePhone` cannot quietly assert against a 800x600 default and pass for
       // the wrong reason.
@@ -55,10 +75,313 @@ void main() {
   /// The extra settle matters: the store hands back a `Stream.value`, which
   /// delivers on a microtask, so without it the first frame is still the
   /// loading spinner and every finder comes up empty.
-  Future<void> pumpPhone(WidgetTester tester, List<MenuItemData> items) async {
-    await tester.pumpWidget(wrap(items));
+  Future<void> pumpPhone(
+    WidgetTester tester,
+    List<MenuItemData> items, {
+    StubHostStore? store,
+  }) async {
+    await tester.pumpWidget(wrap(items, store: store));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('required protein must be selected before adding a burrito', (
+    tester,
+  ) async {
+    usePhone(tester);
+
+    final groups = jsonEncode([
+      {
+        'name': 'Protein',
+        'options': ['Chicken', 'Pork', 'Tofu'],
+        'minSelections': 1,
+        'maxSelections': 1,
+        'defaults': <String>[],
+      },
+    ]);
+
+    await pumpPhone(tester, [item(1, 'Burrito', modifierGroupsJson: groups)]);
+
+    await tester.tap(find.text('BURRITO'));
+    await tester.pumpAndSettle();
+
+    final add = find.widgetWithText(ElevatedButton, 'ADD ITEM');
+    expect(add, findsOneWidget);
+    expect(tester.widget<ElevatedButton>(add).onPressed, isNull);
+
+    await tester.tap(find.text('Chicken'));
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<ElevatedButton>(add).onPressed, isNotNull);
+
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+
+    expect(find.text('ITEMS (1)'), findsOneWidget);
+  });
+
+  testWidgets('an optional side may be left unselected', (tester) async {
+    usePhone(tester);
+
+    final groups = jsonEncode([
+      {
+        'name': 'Side',
+        'options': ['Fries', 'Mixed Vegetables'],
+        'minSelections': 0,
+        'maxSelections': 1,
+        'defaults': <String>[],
+      },
+    ]);
+
+    await pumpPhone(tester, [item(1, 'Burger', modifierGroupsJson: groups)]);
+
+    await tester.tap(find.text('BURGER'));
+    await tester.pumpAndSettle();
+
+    final add = find.widgetWithText(ElevatedButton, 'ADD ITEM');
+
+    expect(add, findsOneWidget);
+    expect(tester.widget<ElevatedButton>(add).onPressed, isNotNull);
+
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+
+    expect(find.text('ITEMS (1)'), findsOneWidget);
+  });
+
+  testWidgets('One Touch cannot bypass a required protein', (tester) async {
+    usePhone(tester);
+
+    final groups = jsonEncode([
+      {
+        'name': 'Protein',
+        'options': ['Chicken', 'Tofu'],
+        'minSelections': 1,
+        'maxSelections': 1,
+        'defaults': <String>[],
+      },
+    ]);
+
+    await pumpPhone(tester, [
+      item(1, 'Rice Bowl', modifierGroupsJson: groups, oneTouch: true),
+    ]);
+
+    await tester.tap(find.text('RICE BOWL'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('ADD ITEM'), findsOneWidget);
+    expect(find.text('ITEMS (1)'), findsNothing);
+
+    final add = find.widgetWithText(ElevatedButton, 'ADD ITEM');
+    expect(tester.widget<ElevatedButton>(add).onPressed, isNull);
+
+    await tester.tap(find.text('Tofu'));
+    await tester.pumpAndSettle();
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+
+    expect(find.text('ITEMS (1)'), findsOneWidget);
+  });
+
+  testWidgets('editing a burrito replaces the selected protein', (
+    tester,
+  ) async {
+    usePhone(tester);
+
+    final groups = jsonEncode([
+      {
+        'name': 'Protein',
+        'options': ['Chicken', 'Tofu'],
+        'minSelections': 1,
+        'maxSelections': 1,
+        'defaults': <String>[],
+      },
+    ]);
+
+    await pumpPhone(tester, [item(1, 'Burrito', modifierGroupsJson: groups)]);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(OrderIntakeView)),
+    );
+
+    await tester.tap(find.text('BURRITO'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Chicken'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('ADD ITEM'));
+    await tester.pumpAndSettle();
+
+    expect(container.read(intakeProvider).items.single.selectedModifiers, [
+      'Protein: Chicken',
+    ]);
+
+    // The ticket subtitle is the selected modifier string.
+    await tester.tap(find.text('Protein: Chicken'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Chicken'), findsOneWidget);
+
+    await tester.tap(find.text('Tofu'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('SAVE CHANGES'));
+    await tester.pumpAndSettle();
+
+    final edited = container.read(intakeProvider).items.single;
+
+    expect(edited.selectedModifiers, ['Protein: Tofu']);
+    expect(edited.quantity, 1);
+  });
+
+  testWidgets('canceling a ticket edit preserves the original protein', (
+    tester,
+  ) async {
+    usePhone(tester);
+
+    final groups = jsonEncode([
+      {
+        'name': 'Protein',
+        'options': ['Chicken', 'Tofu'],
+        'minSelections': 1,
+        'maxSelections': 1,
+        'defaults': <String>[],
+      },
+    ]);
+
+    await pumpPhone(tester, [item(1, 'Burrito', modifierGroupsJson: groups)]);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(OrderIntakeView)),
+    );
+
+    await tester.tap(find.text('BURRITO'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Chicken'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('ADD ITEM'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Protein: Chicken'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Tofu'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('CANCEL'));
+    await tester.pumpAndSettle();
+
+    expect(container.read(intakeProvider).items.single.selectedModifiers, [
+      'Protein: Chicken',
+    ]);
+  });
+
+  testWidgets('One Touch preserves default sauce on the ticket', (
+    tester,
+  ) async {
+    usePhone(tester);
+
+    final groups = jsonEncode([
+      {
+        'name': 'Sauce',
+        'options': ['BBQ', 'Ranch'],
+        'minSelections': 0,
+        'maxSelections': 1,
+        'defaults': ['BBQ'],
+      },
+    ]);
+
+    await pumpPhone(tester, [
+      item(1, 'Chicken Sandwich', modifierGroupsJson: groups, oneTouch: true),
+    ]);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(OrderIntakeView)),
+    );
+
+    await tester.tap(find.text('CHICKEN SANDWICH'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('ADD ITEM'), findsNothing);
+
+    final ticket = container.read(intakeProvider).items;
+
+    expect(ticket, hasLength(1));
+    expect(ticket.single.selectedModifiers, ['Sauce: BBQ']);
+    expect(ticket.single.quantity, 1);
+  });
+
+  testWidgets('kitchen submission contains the final protein and employee ID', (
+    tester,
+  ) async {
+    usePhone(tester);
+
+    final groups = jsonEncode([
+      {
+        'name': 'Protein',
+        'options': ['Chicken', 'Tofu'],
+        'minSelections': 1,
+        'maxSelections': 1,
+        'defaults': <String>[],
+      },
+    ]);
+
+    final menuItem = item(1, 'Burrito', modifierGroupsJson: groups);
+    final store = StubHostStore([menuItem]);
+
+    await pumpPhone(tester, [menuItem], store: store);
+
+    await tester.tap(find.text('BURRITO'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Chicken'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('ADD ITEM'));
+    await tester.pumpAndSettle();
+
+    // Reopen the ticket item and replace its protein.
+    await tester.tap(find.text('Protein: Chicken'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Tofu'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('SAVE CHANGES'));
+    await tester.pumpAndSettle();
+
+    // Increase quantity using the ticket control.
+    await tester.tap(find.byIcon(Icons.add_circle_outline).first);
+    await tester.pumpAndSettle();
+
+    // Enter the employee identifier as text, preserving leading zeros.
+    final employeeIdField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.hintText == 'EMPLOYEE ID (LAST 3 DIGITS)',
+    );
+
+    expect(employeeIdField, findsOneWidget);
+
+    await tester.enterText(employeeIdField, '007');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('COMPLETE ORDER'));
+    await tester.pumpAndSettle();
+
+    expect(store.submittedCustomerName, '007');
+    expect(store.submittedIsEditing, isFalse);
+    expect(store.submittedLines, hasLength(1));
+
+    final line = store.submittedLines!.single;
+
+    expect(line.name, 'Burrito');
+    expect(line.quantity, 2);
+    expect(line.modifiers, ['Protein: Tofu']);
+    expect(line.modifiers, isNot(contains('Protein: Chicken')));
+  });
 
   testWidgets('the menu can be scrolled to its last item on a phone', (
     tester,
@@ -128,7 +451,7 @@ void main() {
     expect(rect.top, greaterThanOrEqualTo(0));
   });
 
-  testWidgets('a tapped item appears in the ticket with its price', (
+  testWidgets('a tapped item appears in the ticket without prices', (
     tester,
   ) async {
     usePhone(tester);
@@ -138,7 +461,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('ITEMS (1)'), findsOneWidget);
-    expect(find.text('\$9.50'), findsWidgets);
+    expect(find.text('\$9.50'), findsNothing);
   });
 
   testWidgets('the overlay layout really does bury the menu', (tester) async {
@@ -195,6 +518,10 @@ class StubHostStore implements HostStore {
   StubHostStore(this._menu);
 
   final List<MenuItemData> _menu;
+
+  String? submittedCustomerName;
+  List<OrderLine>? submittedLines;
+  bool? submittedIsEditing;
 
   @override
   Stream<List<MenuItemData>> watchMenuItems() => Stream.value(_menu);
@@ -282,7 +609,11 @@ class StubHostStore implements HostStore {
     required String customerName,
     required List<OrderLine> lines,
     required bool isEditing,
-  }) async {}
+  }) async {
+    submittedCustomerName = customerName;
+    submittedLines = List<OrderLine>.of(lines);
+    submittedIsEditing = isEditing;
+  }
 
   @override
   Future<void> deleteOrder(String orderUuid) async {}

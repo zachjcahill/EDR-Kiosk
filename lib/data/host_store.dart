@@ -55,6 +55,7 @@ class MenuItemDraft {
   final String defaultStation;
   final List<String> modifiers;
   final List<String> requiredModifiers;
+  final String? modifierGroupsJson;
   final List<String> tags;
   final double price;
   final int stockQuantity;
@@ -70,6 +71,7 @@ class MenuItemDraft {
     required this.defaultStation,
     required this.modifiers,
     required this.requiredModifiers,
+    this.modifierGroupsJson,
     required this.tags,
     required this.price,
     required this.stockQuantity,
@@ -86,6 +88,7 @@ class MenuItemDraft {
     'defaultStation': defaultStation,
     'modifiers': modifiers,
     'requiredModifiers': requiredModifiers,
+    if (modifierGroupsJson != null) 'modifierGroupsJson': modifierGroupsJson,
     'tags': tags,
     'price': price,
     'stockQuantity': stockQuantity,
@@ -101,6 +104,9 @@ class MenuItemDraft {
     defaultStation: Value(defaultStation),
     modifiers: Value(modifiers),
     requiredModifiers: Value(requiredModifiers),
+    modifierGroupsJson: modifierGroupsJson == null
+        ? const Value.absent()
+        : Value(modifierGroupsJson!),
     tags: Value(tags),
     price: Value(price),
     stockQuantity: Value(stockQuantity),
@@ -162,7 +168,11 @@ abstract class HostStore {
     required List<int> componentQuantities,
   });
   Future<void> deleteCombo(int id);
-  Future<void> addComboComponent(int comboId, int componentItemId, int quantity);
+  Future<void> addComboComponent(
+    int comboId,
+    int componentItemId,
+    int quantity,
+  );
   Future<void> removeComboComponent(int comboId, int componentItemId);
 
   // ── Order writes ──────────────────────────────────────────────
@@ -209,6 +219,7 @@ MenuItemData menuItemFromMap(Map<dynamic, dynamic> m) => MenuItemData(
   defaultStation: (m['defaultStation'] ?? 'Main Station').toString(),
   modifiers: _strList(m['modifiers']),
   requiredModifiers: _strList(m['requiredModifiers']),
+  modifierGroupsJson: (m['modifierGroupsJson'] ?? '[]').toString(),
   tags: _strList(m['tags']),
   price: (m['price'] as num?)?.toDouble() ?? 0.0,
   stockQuantity: (m['stockQuantity'] as num?)?.toInt() ?? 0,
@@ -246,7 +257,8 @@ KDSItemData orderItemFromMap(Map<dynamic, dynamic> m) => KDSItemData(
 KDSOrderData orderFromMap(Map<dynamic, dynamic> m) => KDSOrderData(
   uuid: (m['uuid'] ?? '').toString(),
   customerName: (m['customerName'] ?? 'Guest').toString(),
-  timestamp: DateTime.tryParse((m['timestamp'] ?? '').toString()) ??
+  timestamp:
+      DateTime.tryParse((m['timestamp'] ?? '').toString()) ??
       DateTime.fromMillisecondsSinceEpoch(0),
   status: _enumAt(OrderStatus.values, (m['status'] as num?)?.toInt() ?? 0),
   updatedAtMs: (m['updatedAtMs'] as num?)?.toInt() ?? 0,

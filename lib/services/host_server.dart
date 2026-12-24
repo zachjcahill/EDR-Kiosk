@@ -204,6 +204,7 @@ class HostServer {
               'defaultStation': i.defaultStation,
               'modifiers': i.modifiers,
               'requiredModifiers': i.requiredModifiers,
+              'modifierGroupsJson': i.modifierGroupsJson,
               'tags': i.tags,
               'price': i.price,
               'stockQuantity': i.stockQuantity,
@@ -241,6 +242,9 @@ class HostServer {
               modifiers: _stringList(body['modifiers']),
               requiredModifiers: drift.Value(
                 _stringList(body['requiredModifiers']),
+              ),
+              modifierGroupsJson: drift.Value(
+                (body['modifierGroupsJson'] ?? '[]').toString(),
               ),
               tags: drift.Value(_stringList(body['tags'])),
               price: drift.Value((body['price'] as num?)?.toDouble() ?? 0.0),
@@ -298,6 +302,9 @@ class HostServer {
                 ? _stringList(body['requiredModifiers'])
                 : existing.requiredModifiers,
           ),
+          modifierGroupsJson: body['modifierGroupsJson'] == null
+              ? const drift.Value.absent()
+              : drift.Value(body['modifierGroupsJson'].toString()),
           tags: drift.Value(
             body['tags'] != null ? _stringList(body['tags']) : existing.tags,
           ),
@@ -559,6 +566,7 @@ class HostServer {
                 'defaultStation': i.defaultStation,
                 'modifiers': i.modifiers,
                 'requiredModifiers': i.requiredModifiers,
+                'modifierGroupsJson': i.modifierGroupsJson,
                 'tags': i.tags,
                 'price': i.price,
                 'stockQuantity': i.stockQuantity,
@@ -621,6 +629,9 @@ class HostServer {
                     modifiers: _stringList(i['modifiers']),
                     requiredModifiers: drift.Value(
                       _stringList(i['requiredModifiers']),
+                    ),
+                    modifierGroupsJson: drift.Value(
+                      (i['modifierGroupsJson'] ?? '[]').toString(),
                     ),
                     tags: drift.Value(_stringList(i['tags'])),
                     price: drift.Value((i['price'] as num?)?.toDouble() ?? 0.0),
@@ -1113,6 +1124,9 @@ class HostServer {
                       requiredModifiers: drift.Value(
                         _stringList(menu['requiredModifiers']),
                       ),
+                      modifierGroupsJson: menu['modifierGroupsJson'] == null
+                          ? const drift.Value.absent()
+                          : drift.Value(menu['modifierGroupsJson'] as String),
                       tags: drift.Value(_stringList(menu['tags'])),
                       price: drift.Value(
                         (menu['price'] as num?)?.toDouble() ?? 0.0,
@@ -1147,6 +1161,11 @@ class HostServer {
                           requiredModifiers: drift.Value(
                             _stringList(menu['requiredModifiers']),
                           ),
+                          modifierGroupsJson: menu['modifierGroupsJson'] == null
+                              ? const drift.Value.absent()
+                              : drift.Value(
+                                  menu['modifierGroupsJson'] as String,
+                                ),
                           tags: drift.Value(_stringList(menu['tags'])),
                           price: drift.Value(
                             (menu['price'] as num?)?.toDouble() ?? 0.0,
@@ -1179,45 +1198,51 @@ class HostServer {
                 final category = (data['category'] ?? 'All Items').toString();
                 final defaultStation =
                     (data['defaultStation'] ?? 'Main Station').toString();
-                final componentIds = (data['componentItemIds'] as List?)
+                final componentIds =
+                    (data['componentItemIds'] as List?)
                         ?.map((e) => (e as num).toInt())
                         .toList() ??
                     [];
-                final componentQtys = (data['componentQuantities'] as List?)
+                final componentQtys =
+                    (data['componentQuantities'] as List?)
                         ?.map((e) => (e as num).toInt())
                         .toList() ??
                     [];
                 if (name.isNotEmpty && componentIds.isNotEmpty) {
                   final now = DateTime.now().millisecondsSinceEpoch;
                   await _db!.transaction(() async {
-                    final comboId = await _db!.into(_db!.menuItems).insert(
-                      MenuItemsCompanion.insert(
-                        guid: drift.Value(const Uuid().v4()),
-                        name: name,
-                        category: category,
-                        defaultStation: defaultStation,
-                        modifiers: const <String>[],
-                        requiredModifiers: const drift.Value(<String>[]),
-                        tags: const drift.Value(<String>[]),
-                        price: drift.Value(price),
-                        stockQuantity: const drift.Value(0),
-                        trackStock: const drift.Value(false),
-                        oneTouch: const drift.Value(false),
-                        isCombo: const drift.Value(true),
-                        updatedAtMs: drift.Value(now),
-                      ),
-                    );
-                    for (var i = 0; i < componentIds.length; i++) {
-                      await _db!.into(_db!.comboComponents).insert(
-                        ComboComponentsCompanion.insert(
-                          comboItemId: comboId,
-                          componentItemId: componentIds[i],
-                          quantity: drift.Value(
-                            i < componentQtys.length ? componentQtys[i] : 1,
+                    final comboId = await _db!
+                        .into(_db!.menuItems)
+                        .insert(
+                          MenuItemsCompanion.insert(
+                            guid: drift.Value(const Uuid().v4()),
+                            name: name,
+                            category: category,
+                            defaultStation: defaultStation,
+                            modifiers: const <String>[],
+                            requiredModifiers: const drift.Value(<String>[]),
+                            tags: const drift.Value(<String>[]),
+                            price: drift.Value(price),
+                            stockQuantity: const drift.Value(0),
+                            trackStock: const drift.Value(false),
+                            oneTouch: const drift.Value(false),
+                            isCombo: const drift.Value(true),
+                            updatedAtMs: drift.Value(now),
                           ),
-                          updatedAtMs: drift.Value(now),
-                        ),
-                      );
+                        );
+                    for (var i = 0; i < componentIds.length; i++) {
+                      await _db!
+                          .into(_db!.comboComponents)
+                          .insert(
+                            ComboComponentsCompanion.insert(
+                              comboItemId: comboId,
+                              componentItemId: componentIds[i],
+                              quantity: drift.Value(
+                                i < componentQtys.length ? componentQtys[i] : 1,
+                              ),
+                              updatedAtMs: drift.Value(now),
+                            ),
+                          );
                     }
                   });
                   _notifyWebHostDebounced();
@@ -1226,12 +1251,12 @@ class HostServer {
                 final comboId = (data['id'] as num?)?.toInt();
                 if (comboId != null) {
                   await _db!.transaction(() async {
-                    await (_db!.delete(_db!.comboComponents)
-                          ..where((t) => t.comboItemId.equals(comboId)))
-                        .go();
-                    await (_db!.delete(_db!.menuItems)
-                          ..where((t) => t.id.equals(comboId)))
-                        .go();
+                    await (_db!.delete(
+                      _db!.comboComponents,
+                    )..where((t) => t.comboItemId.equals(comboId))).go();
+                    await (_db!.delete(
+                      _db!.menuItems,
+                    )..where((t) => t.id.equals(comboId))).go();
                   });
                   _notifyWebHostDebounced();
                 }
@@ -1461,6 +1486,9 @@ class HostServer {
           defaultStation: (raw['defaultStation'] ?? 'Main Station').toString(),
           modifiers: _stringList(raw['modifiers']),
           requiredModifiers: _stringList(raw['requiredModifiers']),
+          modifierGroupsJson: raw['modifierGroupsJson'] == null
+              ? null
+              : raw['modifierGroupsJson'].toString(),
           tags: _stringList(raw['tags']),
           price: (raw['price'] as num?)?.toDouble() ?? 0.0,
           stockQuantity: (raw['stockQuantity'] as num?)?.toInt() ?? 0,
@@ -1490,6 +1518,11 @@ class HostServer {
                   modifiers: companion.modifiers.value,
                   requiredModifiers: drift.Value(
                     companion.requiredModifiers.value,
+                  ),
+                  modifierGroupsJson: drift.Value(
+                    companion.modifierGroupsJson.present
+                        ? companion.modifierGroupsJson.value
+                        : '[]',
                   ),
                   tags: drift.Value(companion.tags.value),
                   price: drift.Value(companion.price.value),
@@ -2000,6 +2033,7 @@ class HostServer {
               'defaultStation': i.defaultStation,
               'modifiers': i.modifiers,
               'requiredModifiers': i.requiredModifiers,
+              'modifierGroupsJson': i.modifierGroupsJson,
               'tags': i.tags,
               'price': i.price,
               'stockQuantity': i.stockQuantity,

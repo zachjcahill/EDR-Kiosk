@@ -541,6 +541,7 @@ class _ClientHomeState extends ConsumerState<ClientHome>
           order: ticket,
           stationFilter: stationTag,
           isRushMode: _isRushMode,
+          actionsEnabled: _isConnected,
           onFinished: () {
             if (settings.enableConfetti) {
               _confettiController.play();
@@ -1484,6 +1485,7 @@ class TicketCard extends ConsumerStatefulWidget {
   final VoidCallback? onFinished;
   final AppSettings settings;
   final bool isRushMode;
+  final bool actionsEnabled;
 
   const TicketCard({
     super.key,
@@ -1492,6 +1494,7 @@ class TicketCard extends ConsumerStatefulWidget {
     this.onFinished,
     required this.settings,
     this.isRushMode = false,
+    this.actionsEnabled = true,
   });
 
   @override
@@ -1695,23 +1698,25 @@ class _TicketCardState extends ConsumerState<TicketCard> {
                     itemBuilder: (context, idx) {
                       final item = displayItems[idx];
                       return InkWell(
-                        onTap: () {
-                          HapticFeedback.lightImpact();
-                          final newValue = !item.isBumped;
-                          ref
-                              .read(clientServiceProvider)
-                              .send(
-                                jsonEncode({
-                                  'type': 'ItemBumped',
-                                  'orderUuid': order.uuid,
-                                  'itemUuid': item.uuid,
-                                  'isBumped': newValue,
-                                }),
-                              );
-                          ref
-                              .read(clientStateProvider.notifier)
-                              .toggleItemBump(order.uuid, item.uuid);
-                        },
+                        onTap: widget.actionsEnabled
+                            ? () {
+                                HapticFeedback.lightImpact();
+                                final newValue = !item.isBumped;
+                                ref
+                                    .read(clientServiceProvider)
+                                    .send(
+                                      jsonEncode({
+                                        'type': 'ItemBumped',
+                                        'orderUuid': order.uuid,
+                                        'itemUuid': item.uuid,
+                                        'isBumped': newValue,
+                                      }),
+                                    );
+                                ref
+                                    .read(clientStateProvider.notifier)
+                                    .toggleItemBump(order.uuid, item.uuid);
+                              }
+                            : null,
                         child: AnimatedOpacity(
                           duration: const Duration(milliseconds: 200),
                           opacity: item.isBumped ? 0.3 : 1.0,
@@ -1823,49 +1828,58 @@ class _TicketCardState extends ConsumerState<TicketCard> {
     final allBumped = items.every((i) => i.isBumped);
 
     return InkWell(
-      onTap: () {
-        HapticFeedback.heavyImpact();
-        if (allBumped) {
-          ref
-              .read(clientServiceProvider)
-              .send(
-                jsonEncode({'type': 'TicketFinished', 'orderUuid': order.uuid}),
-              );
-          onFinished?.call();
-          final finishedOrder = ref
-              .read(clientStateProvider.notifier)
-              .removeOrder(order.uuid);
-          if (finishedOrder != null) {
-            ref.read(recentBumpsProvider.notifier).add(finishedOrder);
-          }
-        } else {
-          for (var item in items) {
-            if (!item.isBumped) {
-              ref
-                  .read(clientServiceProvider)
-                  .send(
-                    jsonEncode({
-                      'type': 'ItemBumped',
-                      'orderUuid': order.uuid,
-                      'itemUuid': item.uuid,
-                      'isBumped': true,
-                    }),
-                  );
-              ref
-                  .read(clientStateProvider.notifier)
-                  .toggleItemBump(order.uuid, item.uuid);
+      onTap: widget.actionsEnabled
+          ? () {
+              HapticFeedback.heavyImpact();
+              if (allBumped) {
+                ref
+                    .read(clientServiceProvider)
+                    .send(
+                      jsonEncode({
+                        'type': 'TicketFinished',
+                        'orderUuid': order.uuid,
+                      }),
+                    );
+                onFinished?.call();
+                final finishedOrder = ref
+                    .read(clientStateProvider.notifier)
+                    .removeOrder(order.uuid);
+                if (finishedOrder != null) {
+                  ref.read(recentBumpsProvider.notifier).add(finishedOrder);
+                }
+              } else {
+                for (var item in items) {
+                  if (!item.isBumped) {
+                    ref
+                        .read(clientServiceProvider)
+                        .send(
+                          jsonEncode({
+                            'type': 'ItemBumped',
+                            'orderUuid': order.uuid,
+                            'itemUuid': item.uuid,
+                            'isBumped': true,
+                          }),
+                        );
+                    ref
+                        .read(clientStateProvider.notifier)
+                        .toggleItemBump(order.uuid, item.uuid);
+                  }
+                }
+              }
             }
-          }
-        }
-      },
+          : null,
       child: Container(
         height: 50,
-        color: allBumped
+        color: !widget.actionsEnabled
+            ? (isDark ? const Color(0xFF374151) : Colors.grey.shade400)
+            : allBumped
             ? const Color(0xFF22C55E)
             : (isDark ? const Color(0xFF374151) : Colors.grey.shade300),
         alignment: Alignment.center,
         child: Text(
-          allBumped ? 'FINISH' : 'BUMP ALL',
+          !widget.actionsEnabled
+              ? 'OFFLINE — ACTIONS DISABLED'
+              : (allBumped ? 'FINISH' : 'BUMP ALL'),
           style: TextStyle(
             color: allBumped
                 ? Colors.black

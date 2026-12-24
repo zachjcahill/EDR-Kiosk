@@ -150,4 +150,182 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
+
+  testWidgets(
+    'offline tickets remain visible but kitchen actions are disabled',
+    (tester) async {
+      tester.view.physicalSize = const Size(900, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      Future<void> showTicket({required bool bumped}) async {
+        final order = ClientOrder(
+          uuid: 'offline-order',
+          customerName: '007',
+          timestamp: DateTime.now(),
+          status: OrderStatus.values.first,
+          items: [
+            ClientItem(
+              uuid: 'offline-item',
+              name: 'Burrito',
+              modifiers: ['Protein: Tofu'],
+              stationTag: 'GRILL',
+              isBumped: bumped,
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              globalPulseProvider.overrideWith(
+                (ref) => Stream<double>.value(1.0),
+              ),
+            ],
+            child: MaterialApp(
+              home: Scaffold(
+                body: Center(
+                  child: SizedBox(
+                    width: 290,
+                    height: 600,
+                    child: TicketCard(
+                      order: order,
+                      stationFilter: 'GRILL',
+                      settings: AppSettings(),
+                      actionsEnabled: false,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.pump();
+      }
+
+      // Unfinished ticket: visible, but item and BUMP ALL disabled.
+      await showTicket(bumped: false);
+
+      expect(find.text('007'), findsOneWidget);
+      expect(find.text('BURRITO'), findsOneWidget);
+      expect(find.text('PROTEIN: TOFU'), findsOneWidget);
+      expect(find.text('OFFLINE — ACTIONS DISABLED'), findsOneWidget);
+
+      final itemInkWell = find.ancestor(
+        of: find.text('BURRITO'),
+        matching: find.byType(InkWell),
+      );
+      expect(itemInkWell, findsWidgets);
+      expect(tester.widget<InkWell>(itemInkWell.first).onTap, isNull);
+
+      final footerInkWell = find.ancestor(
+        of: find.text('OFFLINE — ACTIONS DISABLED'),
+        matching: find.byType(InkWell),
+      );
+      expect(footerInkWell, findsOneWidget);
+      expect(tester.widget<InkWell>(footerInkWell).onTap, isNull);
+
+      // Even when every item is already bumped, FINISH stays disabled.
+      await showTicket(bumped: true);
+
+      expect(find.text('007'), findsOneWidget);
+      expect(find.text('OFFLINE — ACTIONS DISABLED'), findsOneWidget);
+
+      final finishedFooter = find.ancestor(
+        of: find.text('OFFLINE — ACTIONS DISABLED'),
+        matching: find.byType(InkWell),
+      );
+      expect(finishedFooter, findsOneWidget);
+      expect(tester.widget<InkWell>(finishedFooter).onTap, isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+  );
+
+  testWidgets('kitchen actions follow connection availability', (tester) async {
+    tester.view.physicalSize = const Size(900, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final order = ClientOrder(
+      uuid: 'connection-transition-order',
+      customerName: '007',
+      timestamp: DateTime.now(),
+      status: OrderStatus.values.first,
+      items: [
+        ClientItem(
+          uuid: 'connection-transition-item',
+          name: 'Burrito',
+          modifiers: ['Protein: Tofu'],
+          stationTag: 'GRILL',
+        ),
+      ],
+    );
+
+    Future<void> showTicket(bool enabled) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            globalPulseProvider.overrideWith(
+              (ref) => Stream<double>.value(1.0),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 290,
+                  height: 600,
+                  child: TicketCard(
+                    order: order,
+                    stationFilter: 'GRILL',
+                    settings: AppSettings(),
+                    actionsEnabled: enabled,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    Finder itemControl() => find
+        .ancestor(of: find.text('BURRITO'), matching: find.byType(InkWell))
+        .first;
+
+    Finder footerControl() => find.ancestor(
+      of: find.textContaining('BUMP ALL'),
+      matching: find.byType(InkWell),
+    );
+
+    // Connected: both controls accept interaction.
+    await showTicket(true);
+    expect(tester.widget<InkWell>(itemControl()).onTap, isNotNull);
+    expect(tester.widget<InkWell>(footerControl()).onTap, isNotNull);
+
+    // Disconnected: same ticket remains visible, actions disabled.
+    await showTicket(false);
+    expect(find.text('BURRITO'), findsOneWidget);
+    expect(find.text('OFFLINE — ACTIONS DISABLED'), findsOneWidget);
+    expect(tester.widget<InkWell>(itemControl()).onTap, isNull);
+
+    final offlineFooter = find.ancestor(
+      of: find.text('OFFLINE — ACTIONS DISABLED'),
+      matching: find.byType(InkWell),
+    );
+    expect(tester.widget<InkWell>(offlineFooter).onTap, isNull);
+
+    // Reconnected: controls become available again.
+    await showTicket(true);
+    expect(find.text('BURRITO'), findsOneWidget);
+    expect(tester.widget<InkWell>(itemControl()).onTap, isNotNull);
+    expect(tester.widget<InkWell>(footerControl()).onTap, isNotNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 }

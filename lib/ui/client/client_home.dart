@@ -1633,42 +1633,46 @@ class _TicketCardState extends ConsumerState<TicketCard> {
                     ),
                   ),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          // The green `SQ` badge that used to sit here keyed off
-                          // the `SQ:` prefix the Square webhook stamped onto
-                          // customer names. With that integration removed
-                          // nothing can produce the prefix any more, so the
-                          // badge could never render and the
-                          // `replaceFirst('SQ: ', '')` below was dead weight.
-                          Expanded(
+                    Text(
+                      order.customerName.toUpperCase(),
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: isDark ? Colors.white : const Color(0xFF0F172A),
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.timer_outlined, size: 22, color: agingColor),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 120,
+                          height: 44,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
                             child: Text(
-                              order.customerName.toUpperCase(),
-                              overflow: TextOverflow.ellipsis,
+                              elapsedLabel,
+                              key: const ValueKey('ticket_elapsed_timer'),
+                              maxLines: 1,
+                              softWrap: false,
                               style: TextStyle(
-                                color: isDark
-                                    ? Colors.white
-                                    : const Color(0xFF0F172A),
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
+                                color: agingColor,
+                                fontSize: 24,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0,
                               ),
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      elapsedLabel,
-                      style: TextStyle(
-                        color: agingColor,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                        fontFamily: 'monospace',
-                      ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

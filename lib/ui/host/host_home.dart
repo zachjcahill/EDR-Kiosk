@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'views/order_intake_view.dart';
+import '../shared/manager_pin_dialog.dart';
 import 'views/inventory_view.dart';
 import 'views/more_view.dart';
 import 'views/sent_queue_view.dart';
@@ -20,6 +22,8 @@ class HostHome extends ConsumerStatefulWidget {
 }
 
 class _HostHomeState extends ConsumerState<HostHome> {
+  bool _managementUnlocked = false;
+
   final List<Widget> _views = [
     const OrderIntakeView(),
     const SentQueueView(),
@@ -198,7 +202,10 @@ class _HostHomeState extends ConsumerState<HostHome> {
     final settings = ref.watch(settingsProvider);
     final theme = Theme.of(context);
     final timeFormat = settings.use24HourFormat ? 'HH:mm' : 'h:mm a';
-    final currentIndex = ref.watch(hostTabIndexProvider);
+    final managementVisible = kIsWeb || _managementUnlocked;
+    final currentIndex = managementVisible
+        ? ref.watch(hostTabIndexProvider)
+        : 0;
 
     // New-client notifications come straight from the active store, so a
     // browser session reports exactly the same devices as the host device.
@@ -239,28 +246,50 @@ class _HostHomeState extends ConsumerState<HostHome> {
           ],
         ),
         actions: [
-          if (!_isRemote)
+          if (!managementVisible)
+            IconButton(
+              tooltip: 'Manager access',
+              icon: const Icon(Icons.lock_outline, size: 20),
+              onPressed: () async {
+                final allowed = await showManagerPinDialog(context);
+                if (!mounted || !allowed) return;
+
+                ref.read(hostTabIndexProvider.notifier).state = 0;
+                setState(() => _managementUnlocked = true);
+              },
+            ),
+          if (_managementUnlocked && !kIsWeb)
+            IconButton(
+              tooltip: 'Return to kiosk',
+              icon: const Icon(Icons.lock_open_outlined, size: 20),
+              onPressed: () {
+                ref.read(hostTabIndexProvider.notifier).state = 0;
+                setState(() => _managementUnlocked = false);
+              },
+            ),
+          if (managementVisible && !_isRemote)
             IconButton(
               tooltip: 'Switch device role',
               icon: const Icon(Icons.swap_horiz_rounded, size: 18),
               onPressed: () => _confirmSwitchRole(),
             ),
-          IconButton(
-            tooltip: 'Toggle theme',
-            icon: Icon(
-              theme.brightness == Brightness.dark
-                  ? Icons.light_mode_rounded
-                  : Icons.dark_mode_rounded,
-              size: 18,
+          if (managementVisible)
+            IconButton(
+              tooltip: 'Toggle theme',
+              icon: Icon(
+                theme.brightness == Brightness.dark
+                    ? Icons.light_mode_rounded
+                    : Icons.dark_mode_rounded,
+                size: 18,
+              ),
+              onPressed: () {
+                final currentMode = ref.read(settingsProvider).themeMode;
+                final newMode = currentMode == ThemeMode.dark
+                    ? ThemeMode.light
+                    : ThemeMode.dark;
+                ref.read(settingsProvider.notifier).setThemeMode(newMode);
+              },
             ),
-            onPressed: () {
-              final currentMode = ref.read(settingsProvider).themeMode;
-              final newMode = currentMode == ThemeMode.dark
-                  ? ThemeMode.light
-                  : ThemeMode.dark;
-              ref.read(settingsProvider.notifier).setThemeMode(newMode);
-            },
-          ),
           Container(
             margin: const EdgeInsets.symmetric(vertical: 14),
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -285,38 +314,41 @@ class _HostHomeState extends ConsumerState<HostHome> {
         ],
       ),
       body: ContentWidth(maxWidth: 1400, child: _views[currentIndex]),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: theme.dividerColor, width: 1.5),
+      bottomNavigationBar: Visibility(
+        visible: managementVisible,
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(color: theme.dividerColor, width: 1.5),
+            ),
           ),
-        ),
-        child: BottomNavigationBar(
-          currentIndex: currentIndex,
-          onTap: (index) =>
-              ref.read(hostTabIndexProvider.notifier).state = index,
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.apps_outlined, size: 22),
-              activeIcon: Icon(Icons.apps_rounded, size: 22),
-              label: 'ORDER',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.history_outlined, size: 22),
-              activeIcon: Icon(Icons.history_rounded, size: 22),
-              label: 'HISTORY',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.inventory_2_outlined, size: 22),
-              activeIcon: Icon(Icons.inventory_2_rounded, size: 22),
-              label: 'STOCK',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.settings_outlined, size: 22),
-              activeIcon: Icon(Icons.settings_rounded, size: 22),
-              label: 'SYSTEM',
-            ),
-          ],
+          child: BottomNavigationBar(
+            currentIndex: currentIndex,
+            onTap: (index) =>
+                ref.read(hostTabIndexProvider.notifier).state = index,
+            items: const [
+              BottomNavigationBarItem(
+                icon: Icon(Icons.apps_outlined, size: 22),
+                activeIcon: Icon(Icons.apps_rounded, size: 22),
+                label: 'ORDER',
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(Icons.history_outlined, size: 22),
+                activeIcon: Icon(Icons.history_rounded, size: 22),
+                label: 'HISTORY',
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(Icons.inventory_2_outlined, size: 22),
+                activeIcon: Icon(Icons.inventory_2_rounded, size: 22),
+                label: 'STOCK',
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(Icons.settings_outlined, size: 22),
+                activeIcon: Icon(Icons.settings_rounded, size: 22),
+                label: 'SYSTEM',
+              ),
+            ],
+          ),
         ),
       ),
     );

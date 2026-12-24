@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'settings_view.dart';
 import 'library_view.dart';
-import 'analytics_view.dart';
 import '../../shared/responsive_utils.dart';
 import '../../../providers/app_state_providers.dart';
 import '../../../providers/host_store_provider.dart';
@@ -44,7 +43,7 @@ class MoreView extends ConsumerWidget {
                           ),
                         ),
                         Text(
-                          'System configuration and reporting.',
+                          'Menu management and system configuration.',
                           style: TextStyle(
                             color: Color(0xFF666666),
                             fontSize: 13,
@@ -115,15 +114,6 @@ class MoreView extends ConsumerWidget {
                       _buildCard(
                         context,
                         ref,
-                        'SALES CHARTS',
-                        'Revenue & Trends',
-                        Icons.bar_chart_rounded,
-                        const Color(0xFF22C55E),
-                        const AnalyticsView(),
-                      ),
-                      _buildCard(
-                        context,
-                        ref,
                         'KITCHEN ALERTS',
                         'Send Broadcasts',
                         Icons.campaign_rounded,
@@ -172,8 +162,9 @@ class MoreView extends ConsumerWidget {
                   decoration: InputDecoration(
                     hintText: 'e.g. 86 Smash Burgers, Rush coming in...',
                     hintStyle: TextStyle(color: theme.hintColor, fontSize: 13),
-                    border:
-                        OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                   autofocus: true,
                 ),
@@ -191,10 +182,7 @@ class MoreView extends ConsumerWidget {
                       child: Text('ALL SCREENS'),
                     ),
                     for (final s in stations)
-                      DropdownMenuItem<String>(
-                        value: s,
-                        child: Text(s),
-                      ),
+                      DropdownMenuItem<String>(value: s, child: Text(s)),
                   ],
                   onChanged: (v) => setDlgState(() => targetStation = v),
                 ),
@@ -216,7 +204,9 @@ class MoreView extends ConsumerWidget {
               ),
               onPressed: () {
                 if (controller.text.isNotEmpty) {
-                  ref.read(hostStoreProvider).broadcastKitchenMessage(
+                  ref
+                      .read(hostStoreProvider)
+                      .broadcastKitchenMessage(
                         controller.text.trim(),
                         station: targetStation,
                       );
@@ -224,7 +214,9 @@ class MoreView extends ConsumerWidget {
                 }
               },
               child: Text(
-                targetStation == null ? 'SEND TO ALL SCREENS' : 'SEND TO $targetStation',
+                targetStation == null
+                    ? 'SEND TO ALL SCREENS'
+                    : 'SEND TO $targetStation',
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
